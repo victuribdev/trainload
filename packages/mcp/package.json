@@ -1,0 +1,58 @@
+{
+  "name": "@trainload/mcp",
+  "version": "0.1.0",
+  "description": "MCP server: let an AI assistant analyse your .FIT files with trainload.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "trainload-mcp": "./src/main.ts"
+  },
+  "exports": {
+    ".": "./src/server.ts"
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "bin": {
+      "trainload-mcp": "./dist/main.js"
+    },
+    "exports": {
+      ".": {
+        "types": "./dist/server.d.ts",
+        "default": "./dist/server.js"
+      }
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "pnpm run build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@trainload/core": "workspace:*",
+    "@trainload/power": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@trainload/fit": "workspace:*"
+  },
+  "homepage": "https://github.com/victuribdev/trainload#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/victuribdev/trainload.git",
+    "directory": "packages/mcp"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "cycling",
+    "critical-power",
+    "fit"
+  ]
+}
