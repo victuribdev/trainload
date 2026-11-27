@@ -1,0 +1,46 @@
+{
+  "name": "@trainload/power",
+  "version": "0.1.0",
+  "description": "Power duration curve, Critical Power and W', W' balance and durability from 1 Hz power streams.",
+  "keywords": [
+    "critical-power",
+    "w-prime",
+    "cycling",
+    "power-meter",
+    "training-load"
+  ],
+  "homepage": "https://github.com/victuribdev/trainload#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/victuribdev/trainload.git",
+    "directory": "packages/power"
+  },
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "pnpm run build"
+  },
+  "dependencies": {
+    "@trainload/core": "workspace:*"
+  }
+}

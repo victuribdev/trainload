@@ -1,0 +1,54 @@
+{
+  "name": "trainload",
+  "version": "0.1.0",
+  "description": "Critical Power, W' and W' balance from your .FIT files, in one command.",
+  "keywords": [
+    "critical-power",
+    "w-prime",
+    "fit",
+    "cycling",
+    "cli"
+  ],
+  "homepage": "https://github.com/victuribdev/trainload#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/victuribdev/trainload.git",
+    "directory": "packages/cli"
+  },
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "trainload": "./src/main.ts"
+  },
+  "exports": {
+    ".": "./src/cli.ts"
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/cli.d.ts",
+        "default": "./dist/cli.js"
+      }
+    },
+    "bin": {
+      "trainload": "./dist/main.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "pnpm run build"
+  },
+  "dependencies": {
+    "@trainload/core": "workspace:*",
+    "@trainload/fit": "workspace:*",
+    "@trainload/power": "workspace:*"
+  }
+}
