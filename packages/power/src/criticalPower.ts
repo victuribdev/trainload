@@ -1,24 +1,11 @@
 import type { CurvePoint } from "./curve.ts";
 
-/**
- * Two-parameter Critical Power model (Monod & Scherrer; Jones et al.):
- *
- *     work = CP · t + W′
- *
- * For a maximal effort of duration t, the work done (watts × seconds) grows
- * linearly with t. The slope is Critical Power (W): the highest power that can
- * be sustained from aerobic metabolism. The intercept is W′ (J): a fixed
- * amount of work available above CP. A straight-line fit (least squares) over
- * maximal efforts between ~3 and ~20 minutes gives both.
- */
+// Two-parameter model: work = CP · t + W′, fitted on maximal efforts of 3–20 min.
+
 export interface CriticalPowerFit {
-  /** Critical Power, watts. */
-  readonly cp: number;
-  /** W′, joules. */
-  readonly wPrime: number;
-  /** Goodness of fit, 0..1. Close to 1 means the points sit on a line. */
+  readonly cp: number; // W
+  readonly wPrime: number; // J
   readonly r2: number;
-  /** The curve points used for the fit. */
   readonly points: readonly CurvePoint[];
 }
 
@@ -27,15 +14,9 @@ export type CriticalPowerResult =
   | { readonly ok: false; readonly reason: string };
 
 export interface FitOptions {
-  /** Shortest effort used. Below ~2–3 min, anaerobic power dominates. Default 180 s. */
-  readonly minSeconds?: number;
-  /** Longest effort used. Above ~20 min the model overestimates. Default 1200 s. */
-  readonly maxSeconds?: number;
-  /**
-   * Plausible W′ range in joules. Default 2–60 kJ. A steady ride fits a line
-   * almost perfectly with W′ near zero: mathematically fine, physiologically
-   * meaningless (no maximal efforts in it), so it's rejected.
-   */
+  readonly minSeconds?: number; // default 180
+  readonly maxSeconds?: number; // default 1200
+  /** Plausible W′ in J, default [2000, 60000]. A steady ride gives W′ ≈ 0 and is rejected. */
   readonly wPrimeRange?: readonly [min: number, max: number];
 }
 
@@ -54,7 +35,7 @@ export function fitCriticalPower(
     };
   }
 
-  // Least squares on (x = t, y = work = watts · t).
+  // Least squares on (t, work).
   const xs = points.map((p) => p.seconds);
   const ys = points.map((p) => p.watts * p.seconds);
   const n = points.length;
@@ -79,7 +60,7 @@ export function fitCriticalPower(
   if (cp <= 0 || wPrime < minW || wPrime > maxW) {
     return {
       ok: false,
-      reason: `fit is not physiological (CP ${cp.toFixed(0)} W, W′ ${wPrime.toFixed(0)} J, expected W′ between ${minW} and ${maxW} J): the efforts were probably not maximal`,
+      reason: `fit is not physiological (CP ${cp.toFixed(0)} W, W′ ${wPrime.toFixed(0)} J): the efforts were probably not maximal`,
     };
   }
   return { ok: true, cp, wPrime, r2, points };

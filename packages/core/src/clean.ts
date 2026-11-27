@@ -6,15 +6,12 @@ import {
   type DataQuality,
   type Streams,
 } from "./model.ts";
-import type { RawActivity, RawSample } from "./schema.ts";
+import type { RawActivity } from "./schema.ts";
 
 export interface CleanOptions {
-  /**
-   * Gaps up to this many seconds are filled by linear interpolation.
-   * Longer gaps stay `null`: guessing 2 minutes of power would invent data.
-   */
+  /** Interpolate gaps up to this length. Default 10 s (covers smart recording). */
   readonly maxGapSeconds?: number;
-  /** Plausible range per channel. Readings outside it are treated as spikes. */
+  /** Plausible range per channel; anything outside is dropped as a spike. */
   readonly limits?: Partial<
     Record<Channel, readonly [min: number, max: number]>
   >;
@@ -28,28 +25,16 @@ export const DEFAULT_LIMITS: Record<Channel, readonly [number, number]> = {
   altitude: [-500, 9000],
 };
 
-/**
- * 10 s covers "smart recording" (devices that log every 1–10 s and only when
- * something changes). Real stops last longer and stay as gaps.
- */
-const DEFAULT_MAX_GAP_SECONDS = 10;
-
 export interface CleanResult {
   readonly activity: Activity;
   readonly quality: DataQuality;
 }
 
-/**
- * Turn irregular raw samples into the 1 Hz activity model:
- * 1. place each reading on its second (the last one wins if two share it),
- * 2. drop readings outside the plausible range (spikes),
- * 3. interpolate short gaps, keep long ones as `null`.
- */
 export function cleanActivity(
   raw: RawActivity,
   options: CleanOptions = {},
 ): CleanResult {
-  const maxGap = options.maxGapSeconds ?? DEFAULT_MAX_GAP_SECONDS;
+  const maxGap = options.maxGapSeconds ?? 10;
   const limits = { ...DEFAULT_LIMITS, ...options.limits };
   const samples = [...raw.samples].sort((a, b) => a.t - b.t);
   const last = samples.at(-1);
@@ -65,14 +50,14 @@ export function cleanActivity(
     let spikesRemoved = 0;
 
     for (const sample of samples) {
-      const value = readingOf(sample, channel);
+      const value = sample[channel];
       if (value === null || value === undefined) continue;
       seen = true;
       if (value < min || value > max) {
         spikesRemoved++;
         continue;
       }
-      grid[Math.floor(sample.t)] = value;
+      grid[Math.floor(sample.t)] = value; // last reading in a second wins
     }
 
     if (!seen) continue;
@@ -96,18 +81,10 @@ export function cleanActivity(
   };
 }
 
-function readingOf(sample: RawSample, channel: Channel) {
-  return sample[channel];
-}
-
-/**
- * Linear interpolation across interior gaps of at most `maxGap` seconds.
- * Mutates `grid` and returns how many seconds it filled.
- * Leading and trailing gaps are never filled: there is no value on one side.
- */
+/** Linear interpolation of interior gaps up to maxGap. Mutates grid, returns seconds filled. */
 export function fillShortGaps(grid: (number | null)[], maxGap: number): number {
   let filled = 0;
-  let prev = -1; // index of the last known value
+  let prev = -1;
   for (let i = 0; i < grid.length; i++) {
     const value = grid[i];
     if (value === null || value === undefined) continue;

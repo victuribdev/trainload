@@ -1,6 +1,6 @@
 import type { Stream } from "@trainload/core";
 
-/** Kilojoules done before each second: workBefore[i] = work in seconds 0..i-1. */
+/** out[i] = kJ done in seconds 0..i-1. */
 export function cumulativeWorkKJ(power: Stream): number[] {
   const out: number[] = new Array(power.length + 1);
   out[0] = 0;
@@ -11,35 +11,21 @@ export function cumulativeWorkKJ(power: Stream): number[] {
 }
 
 export interface Effort {
-  /** First second of the effort. */
   readonly start: number;
-  /** Second after the last one (exclusive). */
-  readonly end: number;
+  readonly end: number; // exclusive
   readonly seconds: number;
   readonly averageWatts: number;
-  /**
-   * Work already done when the effort began, in kJ. The durability question:
-   * "what can this rider still produce after 2,000 kJ?"
-   */
-  readonly workBeforeKJ: number;
+  readonly workBeforeKJ: number; // durability: work done before the effort began
 }
 
 export interface EffortOptions {
-  /** Watts at or above which a second counts as "hard". Usually CP. */
-  readonly thresholdWatts: number;
-  /** Shortest effort reported. Default 60 s. */
-  readonly minSeconds?: number;
-  /** Dips below the threshold up to this long don't break an effort. Default 30 s. */
-  readonly maxDipSeconds?: number;
-  /**
-   * Centered moving average applied before thresholding, in seconds. Default 30.
-   * Real power jumps ±50–100 W second to second; without smoothing one effort
-   * splits into many. Reported watts are always from the raw data.
-   */
-  readonly smoothingSeconds?: number;
+  readonly thresholdWatts: number; // usually CP
+  readonly minSeconds?: number; // default 60
+  readonly maxDipSeconds?: number; // default 30
+  readonly smoothingSeconds?: number; // default 30
 }
 
-/** Centered moving average that skips missing seconds; a missing second stays missing. */
+/** Centered moving average that ignores missing seconds; missing stays missing. */
 export function smooth(power: Stream, seconds: number): (number | null)[] {
   const half = Math.floor(seconds / 2);
   const sum = new Float64Array(power.length + 1);
@@ -59,14 +45,8 @@ export function smooth(power: Stream, seconds: number): (number | null)[] {
   });
 }
 
-/**
- * Find sustained efforts at or above a threshold. Short dips (a gear change,
- * a corner) don't split an effort; a gap with no data always does.
- *
- * Trade-off: smoothing makes efforts survive noisy data, but blurs the edges.
- * So edges are found on the smoothed signal, then refined on the raw data
- * (up to half a window). On very noisy data an edge can still be a few s off.
- */
+// Efforts are found on smoothed power (raw power is too jumpy), then the
+// edges are moved back out on the raw data. Missing data always splits.
 export function detectEfforts(power: Stream, options: EffortOptions): Effort[] {
   const minSeconds = options.minSeconds ?? 60;
   const maxDip = options.maxDipSeconds ?? 30;
@@ -86,8 +66,6 @@ export function detectEfforts(power: Stream, options: EffortOptions): Effort[] {
   let previousEnd = 0;
   const close = () => {
     if (start < 0) return;
-    // Smoothing blurs the edges; walk them back out on the raw data,
-    // at most half a smoothing window, never into the previous effort.
     let end = lastHard + 1;
     const floor = Math.max(previousEnd, start - reach);
     while (start > floor && isHard(start - 1)) start--;

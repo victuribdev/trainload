@@ -14,7 +14,6 @@ import {
   type Sport,
 } from "@trainload/core";
 
-/** FIT sport names → trainload sports. Anything else becomes "other". */
 const SPORT_MAP: Record<string, Sport> = {
   cycling: "cycling",
   eBiking: "cycling",
@@ -24,14 +23,7 @@ const SPORT_MAP: Record<string, Sport> = {
   tennis: "tennis",
 };
 
-/**
- * Read a .FIT activity file into the trainload model.
- *
- * The Garmin SDK does the binary decoding. This function only maps FIT
- * "record" messages (one per recorded second, roughly) to raw samples and
- * hands them to `parseActivity`, which validates and cleans them like any
- * other source.
- */
+/** Decode a .FIT file (Garmin SDK) and run it through parseActivity. */
 export function readFit(
   bytes: Uint8Array,
   options?: CleanOptions,
@@ -81,30 +73,26 @@ function toMillis(value: unknown): number | undefined {
   return typeof value === "number" ? value : undefined;
 }
 
-/** The SDK types message numbers as optional; they always exist in the profile. */
 function mesgNum(name: "FILE_ID" | "RECORD" | "SESSION"): number {
   const num = Profile.MesgNum[name];
   if (num === undefined) throw new Error(`unknown FIT message ${name}`);
   return num;
 }
 
-export interface EncodeRideOptions {
-  /** Start of the ride, epoch ms. */
+export interface WriteFitOptions {
   readonly startTime: number;
-  readonly heartRate?: readonly number[];
+  readonly sport?: "cycling" | "running" | "walking" | "tennis";
+  readonly heartRate?: readonly (number | null)[];
 }
 
-/**
- * Write a 1 Hz power stream as a minimal .FIT activity file.
- * Used for test fixtures and demos (e.g. a synthetic athlete you can open in
- * any FIT viewer), not as a full activity writer.
- */
+/** Minimal .FIT writer for test fixtures and the demo command. Pass [] as power for HR-only files. */
 export function writeFitRide(
-  power: readonly number[],
-  options: EncodeRideOptions,
+  power: readonly (number | null)[],
+  options: WriteFitOptions,
 ): Uint8Array {
   const encoder = new Encoder();
   const start = new Date(options.startTime);
+  const length = Math.max(power.length, options.heartRate?.length ?? 0);
   const fileId: FileIdMesg = {
     manufacturer: "development",
     product: 1,
@@ -112,21 +100,24 @@ export function writeFitRide(
     type: "activity",
   };
   encoder.onMesg(mesgNum("FILE_ID"), fileId);
-  power.forEach((watts, i) => {
+  for (let i = 0; i < length; i++) {
+    const watts = power[i];
     const heartRate = options.heartRate?.[i];
     const record: RecordMesg = {
       timestamp: new Date(options.startTime + i * 1000),
-      power: Math.round(watts),
-      ...(heartRate === undefined ? {} : { heartRate }),
+      ...(watts === null || watts === undefined
+        ? {}
+        : { power: Math.round(watts) }),
+      ...(heartRate === null || heartRate === undefined ? {} : { heartRate }),
     };
     encoder.onMesg(mesgNum("RECORD"), record);
-  });
+  }
   const session: SessionMesg = {
-    timestamp: new Date(options.startTime + power.length * 1000),
+    timestamp: new Date(options.startTime + length * 1000),
     startTime: start,
-    sport: "cycling",
-    totalElapsedTime: power.length,
-    totalTimerTime: power.length,
+    sport: options.sport ?? "cycling",
+    totalElapsedTime: length,
+    totalTimerTime: length,
   };
   encoder.onMesg(mesgNum("SESSION"), session);
   return encoder.close();

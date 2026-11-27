@@ -35,4 +35,17 @@ describe("readFit", () => {
     expect(Math.abs(fit.cp - 280) / 280).toBeLessThan(0.01);
     expect(Math.abs(fit.wPrime - 18_000) / 18_000).toBeLessThan(0.06);
   });
+
+  it("reads heart-rate-only activities like tennis", () => {
+    const bytes = writeFitRide([], {
+      startTime,
+      sport: "tennis",
+      heartRate: [100, 130, 160],
+    });
+    const result = readFit(bytes);
+    if (!result.ok) throw new Error(result.error);
+    expect(result.activity.sport).toBe("tennis");
+    expect(result.activity.streams.power).toBeUndefined();
+    expect(result.activity.streams.heartRate).toEqual([100, 130, 160]);
+  });
 });

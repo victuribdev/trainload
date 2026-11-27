@@ -1,39 +1,18 @@
-/**
- * Synthetic athletes: rides generated from a known CP and W′.
- *
- * This is the test oracle. With a real file nobody knows the athlete's true
- * CP, so a result of "287 W" can't be called right or wrong. Here we build the
- * ride from the model, so the engine must give the numbers back.
- */
+// Synthetic rides built from a known CP and W′, used as a test oracle:
+// each effort is held at P = CP + W′/t, with easy riding (50% CP) in between.
 
 export interface SyntheticAthlete {
-  /** Critical Power, watts. */
   readonly cp: number;
-  /** W′, joules. */
   readonly wPrime: number;
 }
 
 export interface SyntheticRideOptions {
-  /** Maximal efforts to include, in seconds. Default: 3, 5, 8, 10, 12, 15, 20 min. */
-  readonly efforts?: readonly number[];
-  /**
-   * Easy riding between efforts, in seconds. Default 1200: at 50% of CP,
-   * W′ balance needs ~7 time constants (~15–20 min) to refill completely.
-   * Shorter recoveries make the next effort start with W′ not full, and the
-   * balance dips below zero even though CP and W′ are exactly right.
-   */
-  readonly recoverySeconds?: number;
-  /** Standard deviation of per-second noise, watts. Default 0. */
-  readonly noiseWatts?: number;
-  /** Seed for the noise, so every run is identical. */
+  readonly efforts?: readonly number[]; // seconds, default 3–20 min
+  readonly recoverySeconds?: number; // default 1200, enough for W′ to refill
+  readonly noiseWatts?: number; // std dev, default 0
   readonly seed?: number;
 }
 
-/**
- * Warm-up, then each effort held at exactly the power the model says can be
- * held for that long (P = CP + W′/t, the time-to-exhaustion curve), with easy
- * riding at 50% of CP in between.
- */
 export function syntheticRide(
   athlete: SyntheticAthlete,
   options: SyntheticRideOptions = {},
@@ -59,7 +38,7 @@ export function syntheticRide(
   return ride;
 }
 
-/** Small seeded PRNG: same seed, same numbers, on any machine. */
+/** Seeded PRNG, same sequence on every machine. */
 export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -71,7 +50,7 @@ export function mulberry32(seed: number): () => number {
   };
 }
 
-/** Standard normal samples from a uniform source (Box–Muller). */
+// Box–Muller
 function gaussian(uniform: () => number): () => number {
   return () => {
     const u = 1 - uniform();

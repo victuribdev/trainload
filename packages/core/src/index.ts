@@ -10,10 +10,7 @@ export type ParseResult =
   | ({ readonly ok: true } & CleanResult)
   | { readonly ok: false; readonly error: string };
 
-/**
- * The one entry point sources use: validate unknown input, then clean it
- * into the 1 Hz model. Returns a plain object so callers don't need Effect.
- */
+/** Validate unknown input and clean it into the 1 Hz model. */
 export function parseActivity(
   input: unknown,
   options?: CleanOptions,
