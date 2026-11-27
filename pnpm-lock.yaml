@@ -35,6 +35,9 @@ importers:
       '@trainload/load':
         specifier: workspace:*
         version: link:../load
+      '@trainload/motion':
+        specifier: workspace:*
+        version: link:../motion
       '@trainload/power':
         specifier: workspace:*
         version: link:../power
@@ -91,6 +94,8 @@ importers:
       '@trainload/fit':
         specifier: workspace:*
         version: link:../fit
+
+  packages/motion: {}
 
   packages/power:
     dependencies:
