@@ -1,10 +1,9 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0
 
-First release.
-
-- `@trainload/core`: activity model with 1 Hz streams, Effect Schema validation at the boundary, cleaning (spikes, interpolation of gaps up to 10 s, data quality report).
-- `@trainload/fit`: read `.FIT` activities with the Garmin FIT SDK; minimal `.FIT` writer for fixtures and demos.
-- `@trainload/power`: power duration curve, two-parameter CP/W′ fit with a plausibility check, W′ balance (Skiba 2015 differential model), effort detection on smoothed power with work done before each effort, synthetic athletes.
-- `trainload` CLI: `analyze` and `demo`, text or JSON output, input validation.
+- First release: `.FIT` reader, power curve, CP/W′, W′ balance, efforts.
+- Heart rate: zones, TRIMP, decoupling.
+- Load: daily volume and intensity with 14/56-day averages.
+- MCP server with `list_fit_files`, `analyze_ride`, `critical_power`.
+- CLI: `analyze`, `load`, `demo`.
