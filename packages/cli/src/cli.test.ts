@@ -1,6 +1,7 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { writeFitRide } from "@trainload/fit";
 import { afterAll, describe, expect, it } from "vitest";
 import { run } from "./cli.ts";
 
@@ -77,5 +78,101 @@ describe("trainload CLI", () => {
     const { io, err } = capture();
     expect(await run(["dance"], io)).toBe(1);
     expect(err[0]).toContain("Unknown command");
+  });
+
+  it("adds heart rate, TRIMP and zones to analyze", async () => {
+    const file = join(dir, "tennis.fit");
+    const heartRate = [
+      ...new Array(1800).fill(130),
+      ...new Array(600).fill(170),
+    ];
+    await writeFile(
+      file,
+      writeFitRide([], { startTime: 0, sport: "tennis", heartRate }),
+    );
+    const { io, out } = capture();
+    const code = await run(
+      [
+        "analyze",
+        file,
+        "--rest-hr",
+        "50",
+        "--max-hr",
+        "190",
+        "--sex",
+        "male",
+        "--json",
+      ],
+      io,
+    );
+    expect(code).toBe(0);
+    const report = JSON.parse(out.join("\n"));
+    expect(report.sport).toBe("tennis");
+    expect(report.model.source).toBe("none");
+    expect(report.heartRate.max).toBe(170);
+    expect(report.heartRate.trimp).toBeGreaterThan(0);
+    expect(
+      report.heartRate.secondsInZones.reduce((a: number, b: number) => a + b),
+    ).toBe(2400);
+  });
+
+  it("builds daily load from a folder, by power and by heart rate", async () => {
+    const folder = join(dir, "season");
+    await mkdir(folder);
+    const day = (n: number) => Date.UTC(2026, 10, n, 8);
+    const ride = new Array(3600).fill(200);
+    await writeFile(
+      join(folder, "a.fit"),
+      writeFitRide(ride, { startTime: day(1) }),
+    );
+    await writeFile(
+      join(folder, "b.fit"),
+      writeFitRide(ride, { startTime: day(3) }),
+    );
+    await writeFile(
+      join(folder, "c.fit"),
+      writeFitRide([], {
+        startTime: day(2),
+        sport: "tennis",
+        heartRate: new Array(3600).fill(140),
+      }),
+    );
+    await writeFile(join(folder, "broken.fit"), "not a fit file");
+
+    const { io, out } = capture();
+    const args = [
+      "load",
+      folder,
+      "--cp",
+      "250",
+      "--rest-hr",
+      "50",
+      "--max-hr",
+      "190",
+      "--sex",
+      "male",
+      "--json",
+    ];
+    expect(await run(args, io)).toBe(0);
+    const report = JSON.parse(out.join("\n"));
+    expect(report.power.map((p: { date: string }) => p.date)).toEqual([
+      "2026-11-01",
+      "2026-11-02",
+      "2026-11-03",
+    ]);
+    expect(report.heartRate).toHaveLength(1);
+    expect(report.skipped).toEqual(["broken.fit"]);
+  });
+
+  it("asks for a profile before computing load", async () => {
+    const { io, err } = capture();
+    expect(await run(["load", dir], io)).toBe(1);
+    expect(err[0]).toContain("--cp");
+  });
+
+  it("rejects an incomplete heart rate profile", async () => {
+    const { io, err } = capture();
+    expect(await run(["load", dir, "--max-hr", "190"], io)).toBe(1);
+    expect(err[0]).toContain("--rest-hr, --max-hr and --sex");
   });
 });

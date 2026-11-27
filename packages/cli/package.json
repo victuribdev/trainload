@@ -49,6 +49,8 @@
   "dependencies": {
     "@trainload/core": "workspace:*",
     "@trainload/fit": "workspace:*",
+    "@trainload/hr": "workspace:*",
+    "@trainload/load": "workspace:*",
     "@trainload/power": "workspace:*"
   }
 }
