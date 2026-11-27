@@ -15,7 +15,8 @@
 - Two-parameter model: `work = CP · t + W′` (Monod & Scherrer). Fitted by least squares on curve points between 3 and 20 min.
 - If W′ falls outside 2–60 kJ, the fit is rejected: the ride had no maximal efforts.
 - A single ride only works if it contains near-maximal efforts in that range. Otherwise pass known values.
-- Not implemented yet: the 3-parameter model (Pmax) and fits across many rides.
+- Several rides can be combined by taking the best average per duration across them (the MCP `critical_power` tool does this).
+- Not implemented yet: the 3-parameter model (Pmax).
 
 ## W′ balance
 
@@ -45,3 +46,15 @@
 - The two bases have different units and are never mixed.
 - Daily totals are smoothed with an exponential average using τ = 14 days (short) and 56 days (long).
 - Volume and intensity stay separate, because the same total can come from very different training.
+
+## Motion (experimental)
+
+Phone or watch sensor CSVs (accelerometer, optionally gyroscope). Only tested on synthetic recordings so far, with a random phone orientation, irregular sampling (25–200 Hz) and noise.
+
+- Input is resampled to a fixed rate. Gaps over 0.5 s split the recording instead of being interpolated.
+- Units come from gravity: |a| near 1 means g, near 9.8 means m/s². If gravity was removed, units must be given.
+- **Steps**: acceleration magnitude, so orientation doesn't matter. Gravity removed with a 1 s average, smoothed over 0.2 s, peaks spaced by the step period found with autocorrelation. Only bouts of 4+ steps at a steady beat count.
+- **Tennis swings**: sensor on the wrist. Gyroscope magnitude over 7 rad/s, or acceleration over 20 m/s² without a gyroscope. No forehand/backhand yet.
+- **Surfskate turns**: yaw rate, which is the gyroscope projected on gravity (4 s average of the accelerometer), so left and right are known. Turns are stretches over 0.6 rad/s that add up to at least 20°.
+- **Pushes**: peaks in acceleration with gravity removed per axis, ignoring anything during a turn (carving is sideways acceleration too).
+- Worst case over 100 seeds: steps within 1.3%; turns, directions and swings exact; pushes off by up to 2 at 25 Hz with heavy noise. With very heavy noise (0.8 m/s²) at 25 Hz, standing still can show false steps.

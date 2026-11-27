@@ -51,6 +51,7 @@
     "@trainload/fit": "workspace:*",
     "@trainload/hr": "workspace:*",
     "@trainload/load": "workspace:*",
+    "@trainload/motion": "workspace:*",
     "@trainload/power": "workspace:*"
   }
 }

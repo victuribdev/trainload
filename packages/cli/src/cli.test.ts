@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeFitRide } from "@trainload/fit";
+import { type Samples, syntheticSkate, syntheticWalk } from "@trainload/motion";
 import { afterAll, describe, expect, it } from "vitest";
 import { run } from "./cli.ts";
 
@@ -168,6 +169,41 @@ describe("trainload CLI", () => {
     const { io, err } = capture();
     expect(await run(["load", dir], io)).toBe(1);
     expect(err[0]).toContain("--cp");
+  });
+
+  it("counts steps and skate turns from sensor CSV files", async () => {
+    const csv = (s: Samples) =>
+      [
+        "seconds_elapsed,z,y,x",
+        ...s.t.map((t, i) => `${t},${s.z[i]},${s.y[i]},${s.x[i]}`),
+      ].join("\n");
+    const walk = syntheticWalk({ seed: 2 });
+    await writeFile(join(dir, "walk.csv"), csv(walk.accel));
+    const steps = capture();
+    expect(
+      await run(["motion", "walk", join(dir, "walk.csv"), "--json"], steps.io),
+    ).toBe(0);
+    expect(JSON.parse(steps.out.join("\n")).steps.count).toBe(walk.steps);
+
+    const ride = syntheticSkate({ seed: 2 });
+    await writeFile(join(dir, "accel.csv"), csv(ride.accel));
+    await writeFile(join(dir, "gyro.csv"), csv(ride.gyro));
+    const skate = capture();
+    const args = [
+      "motion",
+      "skate",
+      join(dir, "accel.csv"),
+      "--gyro",
+      join(dir, "gyro.csv"),
+    ];
+    expect(await run(args, skate.io)).toBe(0);
+    expect(skate.out.join("\n")).toContain(`Turns: ${ride.turns.length}`);
+
+    const noGyro = capture();
+    expect(
+      await run(["motion", "skate", join(dir, "accel.csv")], noGyro.io),
+    ).toBe(1);
+    expect(noGyro.err[0]).toContain("gyroscope");
   });
 
   it("rejects an incomplete heart rate profile", async () => {

@@ -7,6 +7,8 @@ export interface Values {
   "max-hr"?: string | undefined;
   sex?: string | undefined;
   days?: string | undefined;
+  gyro?: string | undefined;
+  units?: string | undefined;
   out?: string | undefined;
   seed?: string | undefined;
   json?: boolean | undefined;

@@ -10,6 +10,8 @@ Reads `.FIT` files and computes:
 
 There's also an MCP server, so an AI assistant can analyse your files.
 
+Experimental: steps, tennis swings and surfskate turns from phone sensor CSVs.
+
 ## Try it
 
 ```sh
@@ -18,6 +20,7 @@ npx trainload analyze ride.fit
 npx trainload analyze my-ride.fit --cp 285 --wprime 18000 --json
 npx trainload analyze tennis.fit --rest-hr 50 --max-hr 190 --sex male
 npx trainload load ./activities --cp 285 --rest-hr 50 --max-hr 190 --sex male
+npx trainload motion skate Accelerometer.csv --gyro Gyroscope.csv
 ```
 
 ## MCP
@@ -50,6 +53,7 @@ if (parsed.ok) {
 - `@trainload/power`: power curve, CP/W′, W′ balance, efforts
 - `@trainload/hr`: heart rate zones, TRIMP, decoupling
 - `@trainload/load`: daily volume and intensity, exponential averages
+- `@trainload/motion`: steps, swings, turns from motion sensors (experimental)
 - `@trainload/mcp`: MCP server
 - `trainload`: CLI
 
