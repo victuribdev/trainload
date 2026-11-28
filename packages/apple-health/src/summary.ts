@@ -1,66 +1,21 @@
+import type {
+  DayHeartRate,
+  DayMetric,
+  DaySummary,
+  SleepNight,
+  SleepStage,
+  WorkoutSummary,
+} from "@trainload/core";
 import {
   type HealthRecord,
   type Metric,
   readHealthRecords,
-  type SleepStage,
-  type WorkoutRecord,
 } from "./records.ts";
 import type { Chunks } from "./scan.ts";
 
 // The phone and a watch both count steps for the same walk, so sources are
 // never added together. Each day shows the source with the largest total for
 // that metric; the others stay in `bySource`.
-
-export interface DayMetric {
-  readonly value: number;
-  readonly source: string;
-  readonly bySource: Readonly<Record<string, number>>;
-}
-
-export interface DayHeartRate {
-  readonly source: string;
-  readonly samples: number;
-  readonly min: number;
-  readonly average: number;
-  readonly max: number;
-}
-
-export interface SleepNight {
-  readonly source: string;
-  /** First and last moment of any sleep record ending this day. */
-  readonly start: string;
-  readonly end: string;
-  /** Time covered by any sleep record, including awake and in bed. */
-  readonly inBedMinutes: number;
-  /** 0 when the source only says "in bed". */
-  readonly asleepMinutes: number;
-  readonly stages: Readonly<Partial<Record<SleepStage, number>>>;
-  /** Asleep minutes per source (in-bed minutes if a source has no asleep data). */
-  readonly bySource: Readonly<Record<string, number>>;
-}
-
-export interface WorkoutSummary {
-  readonly type: string;
-  readonly sport: WorkoutRecord["sport"];
-  readonly source: string;
-  readonly start: string;
-  readonly end: string;
-  readonly durationSeconds: number;
-  readonly distanceMeters?: number;
-  readonly energyKcal?: number;
-}
-
-export interface DaySummary {
-  /** Local date as written in the export. */
-  readonly date: string;
-  readonly steps: DayMetric | null;
-  readonly distanceMeters: DayMetric | null;
-  readonly activeEnergyKcal: DayMetric | null;
-  readonly heartRate: DayHeartRate | null;
-  /** The night that ended this day (sleep is filed under the wake-up day). */
-  readonly sleep: SleepNight | null;
-  readonly workouts: readonly WorkoutSummary[];
-}
 
 export interface HealthSummary {
   readonly days: readonly DaySummary[];

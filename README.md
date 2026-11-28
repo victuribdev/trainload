@@ -12,7 +12,7 @@ There's also an MCP server, so an AI assistant can analyse your files.
 
 Experimental: steps, tennis swings and surfskate turns from phone sensor CSVs.
 
-Also reads the Apple Health export: steps, distance, sleep and workouts per day.
+Also reads the Apple Health export: steps, distance, sleep and workouts per day. And, experimental, decodes the data of a cheap K22 smartwatch over BLE.
 
 ## Try it
 
@@ -51,13 +51,14 @@ if (parsed.ok) {
 
 ## Packages
 
-- `@trainload/core`: activity model (1 Hz streams), validation, cleaning
+- `@trainload/core`: activity model (1 Hz streams), day summary, validation, cleaning
 - `@trainload/fit`: `.FIT` reader
 - `@trainload/power`: power curve, CP/W′, W′ balance, efforts
 - `@trainload/hr`: heart rate zones, TRIMP, decoupling
 - `@trainload/load`: daily volume and intensity, exponential averages
 - `@trainload/motion`: steps, swings, turns from motion sensors (experimental)
 - `@trainload/apple-health`: daily summary from an Apple Health export
+- `@trainload/ble-watch`: K22 smartwatch frames: steps per hour, heart rate, SpO2, sleep, workouts (experimental)
 - `@trainload/mcp`: MCP server
 - `trainload`: CLI
 

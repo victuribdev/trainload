@@ -1,4 +1,4 @@
-import type { Activity, Sport } from "@trainload/core";
+import type { Activity, SleepStage, Sport } from "@trainload/core";
 import { type Chunks, scanTags } from "./scan.ts";
 import { type LocalTime, parseHealthDate } from "./time.ts";
 
@@ -21,15 +21,7 @@ const QUANTITY_TYPES: Record<string, Metric> = {
 
 const SLEEP_TYPE = "HKCategoryTypeIdentifierSleepAnalysis";
 
-export type SleepStage =
-  | "inBed"
-  | "asleep" // asleep, stage not given (older watches, most third-party apps)
-  | "core"
-  | "deep"
-  | "rem"
-  | "awake";
-
-const SLEEP_STAGES: Record<string, SleepStage> = {
+const HK_SLEEP_VALUES: Record<string, SleepStage> = {
   HKCategoryValueSleepAnalysisInBed: "inBed",
   HKCategoryValueSleepAnalysisAsleep: "asleep",
   HKCategoryValueSleepAnalysisAsleepUnspecified: "asleep",
@@ -94,7 +86,7 @@ function span(a: Attrs): Span | undefined {
 function toRecord(a: Attrs): HealthRecord | undefined {
   const type = a.type ?? "";
   if (type === SLEEP_TYPE) {
-    const stage = SLEEP_STAGES[a.value ?? ""];
+    const stage = HK_SLEEP_VALUES[a.value ?? ""];
     const s = span(a);
     return stage && s ? { kind: "sleep", stage, ...s } : undefined;
   }

@@ -1,0 +1,215 @@
+// Decoders for the data part of each answer (after BC cmd control len).
+// Layouts come from the protocol notes; what has not been checked against a
+// real frame from the watch is marked "unconfirmed".
+
+export interface Battery {
+  readonly percent: number;
+  readonly millivolts: number;
+}
+
+/** 0x48. Checked on the watch. */
+export function decodeBattery(data: Uint8Array): Battery {
+  need(data, 3, "battery");
+  return { percent: u8(data, 0), millivolts: u16(data, 1) };
+}
+
+/** 0x3c model and 0x3e firmware: ASCII. Checked on the watch. */
+export function decodeText(data: Uint8Array): string {
+  return String.fromCharCode(...data);
+}
+
+export interface HourSteps {
+  readonly hour: number;
+  readonly steps: number;
+  /** Unconfirmed whether this is active or total kcal. */
+  readonly kcal: number;
+}
+
+/** 0x4a, today: 24 × (steps u16, kcal×10 u16). Checked on the watch. */
+export function decodeStepsByHour(data: Uint8Array): HourSteps[] {
+  need(data, 96, "steps by hour");
+  return Array.from({ length: 24 }, (_, hour) => ({
+    hour,
+    steps: u16(data, hour * 4),
+    kcal: u16(data, hour * 4 + 2) / 10,
+  }));
+}
+
+/**
+ * 0x5f heart rate and 0x60 SpO2, today: one byte per half hour from 00:00.
+ * 0 means not measured and becomes null. Whether a value is the average or
+ * the last reading of the half hour is unconfirmed.
+ */
+export function decodeHalfHourly(data: Uint8Array): (number | null)[] {
+  need(data, 48, "half-hourly values");
+  return Array.from({ length: 48 }, (_, i) => u8(data, i) || null);
+}
+
+export interface WatchSleep {
+  readonly awakeMinutes: number;
+  readonly lightMinutes: number;
+  readonly deepMinutes: number;
+  /** Local wall-clock time, "YYYY-MM-DDTHH:MM:SS" (no offset). */
+  readonly start: string | null;
+  readonly end: string | null;
+  /** Bytes after the totals: the night's segments, format unknown. */
+  readonly segments: Uint8Array;
+}
+
+/**
+ * 0x4f for one day (request param 0 = today, 1–6 = days ago). A 1-byte
+ * answer means no sleep recorded. Layout unconfirmed: no night read yet.
+ */
+export function decodeSleep(data: Uint8Array): WatchSleep | null {
+  if (data.length <= 1) return null;
+  need(data, 20, "sleep");
+  return {
+    awakeMinutes: u32(data, 0),
+    lightMinutes: u32(data, 4),
+    deepMinutes: u32(data, 8),
+    start: wallClock(u32(data, 12)),
+    end: wallClock(u32(data, 16)),
+    segments: data.slice(20),
+  };
+}
+
+export interface WatchWorkout {
+  /** Sport code used by the watch; the mapping to names is unknown. */
+  readonly sportCode: number;
+  /** Unconfirmed: probably the max. */
+  readonly heartRate: number;
+  readonly averageHeartRate: number;
+  readonly custom: number;
+  /** Raw u32 times. Read as local wall clock below; unconfirmed. */
+  readonly startRaw: number;
+  readonly endRaw: number;
+  readonly start: string | null;
+  readonly end: string | null;
+  readonly durationSeconds: number;
+  readonly steps: number;
+  readonly kcal: number;
+  /** Distance ÷ 10 as sent; the unit is unconfirmed. */
+  readonly distanceRaw: number;
+  /** One value per minute, at most 120. */
+  readonly heartRatePerMinute: number[];
+}
+
+/**
+ * 0x50, the last workout started on the watch. A 1-byte answer means none.
+ * Layout unconfirmed: no real workout read yet.
+ */
+export function decodeWorkout(data: Uint8Array): WatchWorkout | null {
+  if (data.length <= 1) return null;
+  need(data, 28, "workout");
+  const startRaw = u32(data, 4);
+  const endRaw = u32(data, 8);
+  const durationSeconds = u32(data, 12);
+  const minutes = Math.min(Math.floor(durationSeconds / 60), 120);
+  return {
+    sportCode: u8(data, 0),
+    heartRate: u8(data, 1),
+    averageHeartRate: u8(data, 2),
+    custom: u8(data, 3),
+    startRaw,
+    endRaw,
+    start: wallClock(startRaw),
+    end: wallClock(endRaw),
+    durationSeconds,
+    steps: u32(data, 16),
+    kcal: u32(data, 20) / 10,
+    distanceRaw: u32(data, 24),
+    heartRatePerMinute: [...data.slice(28, 28 + minutes)],
+  };
+}
+
+export interface TodayTotals {
+  readonly steps: number;
+  readonly distanceRaw: number;
+  readonly kcal: number;
+  readonly seconds: number;
+}
+
+/** 0x51, today's totals. Layout and units unconfirmed. */
+export function decodeTodayTotals(data: Uint8Array): TodayTotals {
+  need(data, 16, "today's totals");
+  return {
+    steps: u32(data, 0),
+    distanceRaw: u32(data, 4),
+    kcal: u32(data, 8) / 10,
+    seconds: u32(data, 12),
+  };
+}
+
+export interface DaySnapshot {
+  readonly steps: number;
+  readonly kcal: number;
+  readonly distanceRaw: number;
+  /** Latest reading; null if not measured. */
+  readonly heartRate: number | null;
+  readonly spo2: number | null;
+}
+
+/**
+ * 0x69, today at a glance. Heart rate position checked on the watch;
+ * steps, kcal and distance were 0 at the time, so their scale is unconfirmed.
+ */
+export function decodeDaySnapshot(data: Uint8Array): DaySnapshot {
+  need(data, 14, "day summary");
+  return {
+    steps: u32(data, 0),
+    kcal: u32(data, 4) / 10,
+    distanceRaw: u32(data, 8),
+    heartRate: u8(data, 12) || null,
+    spo2: u8(data, 13) || null,
+  };
+}
+
+export interface HistoryDay {
+  /** Raw u32; the date encoding is unconfirmed. */
+  readonly dateRaw: number;
+  readonly steps: number;
+  readonly distanceRaw: number;
+  readonly kcal: number;
+  readonly timeRaw: number;
+  readonly stepsByHour: number[];
+}
+
+/** 0x4b, one of the last 7 days. Never read from the watch: unconfirmed. */
+export function decodeHistoryDay(data: Uint8Array): HistoryDay {
+  need(data, 20 + 48, "history day");
+  return {
+    dateRaw: u32(data, 0),
+    steps: u32(data, 4),
+    distanceRaw: u32(data, 8),
+    kcal: u32(data, 12) / 10,
+    timeRaw: u32(data, 16),
+    stepsByHour: Array.from({ length: 24 }, (_, h) => u16(data, 20 + h * 2)),
+  };
+}
+
+/**
+ * The watch keeps local time as if it were UTC seconds. 0 means not set.
+ * Returns "YYYY-MM-DDTHH:MM:SS" without an offset.
+ */
+export function wallClock(seconds: number): string | null {
+  if (seconds === 0) return null;
+  return new Date(seconds * 1000).toISOString().slice(0, 19);
+}
+
+function need(data: Uint8Array, n: number, what: string): void {
+  if (data.length < n) {
+    throw new Error(`${what}: expected ${n} bytes, got ${data.length}.`);
+  }
+}
+
+function u8(b: Uint8Array, i: number): number {
+  return b[i] ?? 0;
+}
+
+function u16(b: Uint8Array, i: number): number {
+  return u8(b, i) | (u8(b, i + 1) << 8);
+}
+
+function u32(b: Uint8Array, i: number): number {
+  return (u16(b, i) + u16(b, i + 2) * 0x10000) >>> 0;
+}

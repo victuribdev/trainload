@@ -69,3 +69,15 @@ Reads `export.xml` (`exportar.xml` in Portuguese) from the Health app, in stream
 - Sleep: overlapping records from one source are merged. Some apps only write "in bed", with no stages; then asleep is 0 and only time in bed is shown.
 - Workouts keep the Health type (`Running`, `TraditionalStrengthTraining`…) and map to a sport when there is one. The export has no per-second data for them.
 - Heart rate is only tested on synthetic data so far.
+
+## K22 watch over BLE (experimental)
+
+Decoders for a cheap smartwatch sold as K22 / "Watch 9" (NJJ protocol, characteristics `ff02` write and `ff03` notify). Rewritten from the protocol layout, no vendor code. Only reads: nothing here changes the watch, and there is no BLE transport yet.
+
+- Frame: `BC cmd control len data… checksum`, checksum = sum of the data & 0xFF. The watch answers with control `03`. Long answers can come in several notifications; `FrameAssembler` joins them.
+- Checked on a real watch: battery, model, firmware, steps per hour (`0x4a`), and the heart rate position in the day snapshot (`0x69`).
+- Not checked yet: heart rate and SpO2 per half hour (`0x5f`, `0x60`; both came back empty so far), sleep (`0x4f`), last workout (`0x50`), today's totals (`0x51`), 7-day history (`0x4b`).
+- The watch keeps local time as if it were UTC, so times are read as wall clock and the phone's offset is added when building the day.
+- Distance is kept raw: its unit is unknown. In the day summary it stays empty.
+- Sleep "light" is stored as `core` (Apple's name for it).
+- Tests use made-up frames only.

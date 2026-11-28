@@ -1,0 +1,45 @@
+{
+  "name": "@trainload/ble-watch",
+  "version": "0.1.0",
+  "description": "Decoders for the K22 (NJJ protocol) smartwatch: steps per hour, heart rate, SpO2, sleep and workouts over BLE. Experimental.",
+  "keywords": [
+    "ble",
+    "smartwatch",
+    "steps",
+    "sleep"
+  ],
+  "homepage": "https://github.com/victuribdev/trainload#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/victuribdev/trainload.git",
+    "directory": "packages/ble-watch"
+  },
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "pnpm run build"
+  },
+  "dependencies": {
+    "@trainload/core": "workspace:*"
+  }
+}

@@ -1,10 +1,10 @@
 import { createReadStream } from "node:fs";
 import {
-  type DaySummary,
   type HealthSummary,
   isDay,
   summarizeHealthExport,
 } from "@trainload/apple-health";
+import type { DaySummary } from "@trainload/core";
 import { clock } from "../format.ts";
 import type { Io } from "../io.ts";
 import type { Values } from "../options.ts";

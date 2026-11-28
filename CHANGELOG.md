@@ -4,6 +4,8 @@
 
 - `@trainload/apple-health`: reads the Apple Health export in streaming. Steps, distance, active energy, heart rate, sleep and workouts per day, one source per metric.
 - CLI: `health` with `--from`, `--to` and `--json`.
+- `@trainload/ble-watch` (experimental): frames and decoders for the K22 smartwatch (NJJ protocol), read-only. Turns a reading into the same day summary.
+- `@trainload/core`: the day summary types moved here from `apple-health`.
 
 ## 0.1.0
 

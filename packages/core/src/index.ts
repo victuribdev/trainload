@@ -3,6 +3,7 @@ import { type CleanOptions, type CleanResult, cleanActivity } from "./clean.ts";
 import { decodeRawActivity } from "./schema.ts";
 
 export * from "./clean.ts";
+export * from "./day.ts";
 export * from "./model.ts";
 export * from "./schema.ts";
 
