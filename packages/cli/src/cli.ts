@@ -1,18 +1,20 @@
 import { parseArgs } from "node:util";
 import { analyzeCommand } from "./commands/analyze.ts";
 import { demoCommand } from "./commands/demo.ts";
+import { healthCommand } from "./commands/health.ts";
 import { loadCommand } from "./commands/load.ts";
 import { motionCommand } from "./commands/motion.ts";
 import type { Io } from "./io.ts";
 
 export type { Io } from "./io.ts";
 
-const HELP = `trainload: training metrics from .FIT files
+const HELP = `trainload: training metrics from .FIT files and Apple Health
 
 Usage:
   trainload analyze <file.fit> [--cp <W> --wprime <J>] [heart rate] [--json]
   trainload load <folder> [--cp <W>] [heart rate] [--days <n>] [--json]
   trainload motion <walk|tennis|skate> <accel.csv> [--gyro <gyro.csv>] [--units <g|m/s2>] [--json]
+  trainload health <export.xml> [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--json]
   trainload demo [--out <file.fit>] [--cp <W>] [--wprime <J>] [--seed <n>]
 
   heart rate: --rest-hr <bpm> --max-hr <bpm> --sex <male|female>
@@ -24,6 +26,9 @@ load     Every .FIT in a folder: volume and intensity per day, with
          from heart rate (tennis, walking, anything with a HR strap).
 motion   Phone or watch sensor CSV: steps, tennis swings (sensor on the
          wrist), surfskate turns and pushes (needs --gyro). Experimental.
+health   Apple Health export (exportar.xml / export.xml): steps, km,
+         sleep and workouts per day. Phone and watch are never added up:
+         each day uses the source with the largest total.
 demo     Write a synthetic ride from a known CP and W′, to try analyze.`;
 
 export async function run(argv: readonly string[], io: Io): Promise<number> {
@@ -40,6 +45,8 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
         days: { type: "string" },
         gyro: { type: "string" },
         units: { type: "string" },
+        from: { type: "string" },
+        to: { type: "string" },
         out: { type: "string" },
         seed: { type: "string" },
         json: { type: "boolean" },
@@ -56,6 +63,7 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
     if (command === "load") return await loadCommand(target, values, io);
     if (command === "motion")
       return await motionCommand(target, extra, values, io);
+    if (command === "health") return await healthCommand(target, values, io);
     if (command === "demo") return await demoCommand(values, io);
 
     io.err(`Unknown command "${command}". See trainload --help.`);

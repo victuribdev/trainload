@@ -9,6 +9,8 @@ export interface Values {
   days?: string | undefined;
   gyro?: string | undefined;
   units?: string | undefined;
+  from?: string | undefined;
+  to?: string | undefined;
   out?: string | undefined;
   seed?: string | undefined;
   json?: boolean | undefined;

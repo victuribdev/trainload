@@ -21,8 +21,17 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.11)(vite@8.4.0(@types/node@26.6.11))
 
+  packages/apple-health:
+    dependencies:
+      '@trainload/core':
+        specifier: workspace:*
+        version: link:../core
+
   packages/cli:
     dependencies:
+      '@trainload/apple-health':
+        specifier: workspace:*
+        version: link:../apple-health
       '@trainload/core':
         specifier: workspace:*
         version: link:../core

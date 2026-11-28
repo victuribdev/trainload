@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic Apple Health export for tests. Not real data. -->
+<!DOCTYPE HealthData [
+<!-- HealthKit Export Version: 14 -->
+<!ELEMENT HealthData (ExportDate,Me,(Record|Workout)*)>
+<!ATTLIST Record
+  type          CDATA #REQUIRED
+  sourceName    CDATA #REQUIRED
+  startDate     CDATA #REQUIRED
+  endDate       CDATA #REQUIRED
+>
+]>
+<HealthData locale="en_US">
+ <ExportDate value="2026-01-13 08:00:00 -0300"/>
+ <Me HKCharacteristicTypeIdentifierDateOfBirth="" HKCharacteristicTypeIdentifierBiologicalSex="HKBiologicalSexNotSet" HKCharacteristicTypeIdentifierBloodType="HKBloodTypeNotSet" HKCharacteristicTypeIdentifierFitzpatrickSkinType="HKFitzpatrickSkinTypeNotSet" HKCharacteristicTypeIdentifierCardioFitnessMedicationsUse="None"/>
+ <Record type="HKQuantityTypeIdentifierStepCount" sourceName="Phone" unit="count" startDate="2026-01-09 12:00:00 -0300" endDate="2026-01-09 12:05:00 -0300" value="250"/>
+ <Record type="HKQuantityTypeIdentifierStepCount" sourceName="Phone" unit="count" creationDate="2026-01-10 05:10:00 -0300" startDate="2026-01-10 05:00:00 -0300" endDate="2026-01-10 05:10:00 -0300" value="600"/>
+ <Record type="HKQuantityTypeIdentifierStepCount" sourceName="Phone" unit="count" startDate="2026-01-10 05:10:00 -0300" endDate="2026-01-10 05:20:00 -0300" value="400"/>
+ <Record type="HKQuantityTypeIdentifierStepCount" sourceName="Watch·App" unit="count" creationDate="2026-01-10 05:30:00 -0300" startDate="2026-01-10 05:29:50 -0300" endDate="2026-01-10 05:30:00 -0300" value="1200"/>
+ <Record type="HKQuantityTypeIdentifierStepCount" sourceName="Watch·App" unit="count" creationDate="2026-01-10 09:00:00 -0300" startDate="2026-01-10 05:29:50 -0300" endDate="2026-01-10 05:30:00 -0300" value="1200"/>
+ <Record type="HKQuantityTypeIdentifierDistanceWalkingRunning" sourceName="Phone" unit="km" startDate="2026-01-10 05:00:00 -0300" endDate="2026-01-10 05:10:00 -0300" value="0.5"/>
+ <Record type="HKQuantityTypeIdentifierDistanceWalkingRunning" sourceName="Phone" unit="km" startDate="2026-01-10 05:10:00 -0300" endDate="2026-01-10 05:20:00 -0300" value="0.3"/>
+ <Record type="HKQuantityTypeIdentifierDistanceWalkingRunning" sourceName="Watch·App" unit="mi" startDate="2026-01-10 05:29:50 -0300" endDate="2026-01-10 05:30:00 -0300" value="0.25"/>
+ <Record type="HKQuantityTypeIdentifierActiveEnergyBurned" sourceName="Phone" unit="Cal" startDate="2026-01-10 05:00:00 -0300" endDate="2026-01-10 05:10:00 -0300" value="10"/>
+ <Record type="HKQuantityTypeIdentifierActiveEnergyBurned" sourceName="Phone" unit="kJ" startDate="2026-01-10 05:10:00 -0300" endDate="2026-01-10 05:20:00 -0300" value="20.92"/>
+ <Record type="HKQuantityTypeIdentifierBasalEnergyBurned" sourceName="Phone" unit="Cal" startDate="2026-01-10 05:00:00 -0300" endDate="2026-01-10 05:10:00 -0300" value="15"/>
+ <Record type="HKQuantityTypeIdentifierHeartRate" sourceName="Strap" unit="count/min" startDate="2026-01-10 06:05:00 -0300" endDate="2026-01-10 06:05:00 -0300" value="60"/>
+ <Record type="HKQuantityTypeIdentifierHeartRate" sourceName="Strap" unit="count/min" startDate="2026-01-10 06:10:00 -0300" endDate="2026-01-10 06:10:00 -0300" value="80">
+  <MetadataEntry key="HKMetadataKeyHeartRateMotionContext" value="2"/>
+ </Record>
+ <Record type="HKQuantityTypeIdentifierHeartRate" sourceName="Strap" unit="count/min" startDate="2026-01-10 06:20:00 -0300" endDate="2026-01-10 06:20:00 -0300" value="100"/>
+ <Workout workoutActivityType="HKWorkoutActivityTypeRunning" duration="30" durationUnit="min" totalDistance="5" totalDistanceUnit="km" sourceName="Phone" startDate="2026-01-10 06:00:00 -0300" endDate="2026-01-10 06:30:00 -0300">
+  <MetadataEntry key="HKIndoorWorkout" value="0"/>
+  <WorkoutStatistics type="HKQuantityTypeIdentifierActiveEnergyBurned" startDate="2026-01-10 06:00:00 -0300" endDate="2026-01-10 06:30:00 -0300" sum="300" unit="Cal"/>
+ </Workout>
+ <Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="Watch·App" startDate="2026-01-10 23:00:00 -0300" endDate="2026-01-11 07:00:00 -0300" value="HKCategoryValueSleepAnalysisInBed"/>
+ <Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="Watch·App" startDate="2026-01-10 23:30:00 -0300" endDate="2026-01-11 02:00:00 -0300" value="HKCategoryValueSleepAnalysisAsleepCore"/>
+ <Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="Watch·App" startDate="2026-01-11 02:00:00 -0300" endDate="2026-01-11 03:00:00 -0300" value="HKCategoryValueSleepAnalysisAsleepDeep"/>
+ <Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="Watch·App" startDate="2026-01-11 03:00:00 -0300" endDate="2026-01-11 04:00:00 -0300" value="HKCategoryValueSleepAnalysisAsleepREM"/>
+ <Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="Watch·App" startDate="2026-01-11 04:00:00 -0300" endDate="2026-01-11 04:10:00 -0300" value="HKCategoryValueSleepAnalysisAwake"/>
+ <Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="Watch·App" startDate="2026-01-11 04:10:00 -0300" endDate="2026-01-11 06:40:00 -0300" value="HKCategoryValueSleepAnalysisAsleepCore"/>
+ <Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="Sleep Diary" startDate="2026-01-10 22:30:00 -0300" endDate="2026-01-11 06:30:00 -0300" value="HKCategoryValueSleepAnalysisInBed"/>
+ <Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="Sleep Diary" creationDate="2026-01-12 10:00:00 -0300" startDate="2026-01-10 22:30:00 -0300" endDate="2026-01-11 06:30:00 -0300" value="HKCategoryValueSleepAnalysisInBed"/>
+ <Record type="HKQuantityTypeIdentifierStepCount" sourceName="Phone" unit="count" startDate="2026-01-11 18:00:00 -0300" endDate="2026-01-11 18:05:00 -0300" value="300"/>
+ <Record type="HKQuantityTypeIdentifierStepCount" sourceName="Tom &amp; Co" unit="count" startDate="2026-01-12 00:30:00 +0100" endDate="2026-01-12 00:31:00 +0100" value="50"/>
+ <Workout workoutActivityType="HKWorkoutActivityTypeTraditionalStrengthTraining" duration="45" durationUnit="min" sourceName="Gym Log" startDate="2026-01-12 07:00:00 -0300" endDate="2026-01-12 07:46:00 -0300">
+  <MetadataEntry key="example" value="a &gt; b"/>
+ </Workout>
+ <ActivitySummary dateComponents="2026-01-10" activeEnergyBurned="0" activeEnergyBurnedGoal="0" activeEnergyBurnedUnit="Cal"/>
+</HealthData>

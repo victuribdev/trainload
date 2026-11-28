@@ -58,3 +58,14 @@ Phone or watch sensor CSVs (accelerometer, optionally gyroscope). Only tested on
 - **Surfskate turns**: yaw rate, which is the gyroscope projected on gravity (4 s average of the accelerometer), so left and right are known. Turns are stretches over 0.6 rad/s that add up to at least 20°.
 - **Pushes**: peaks in acceleration with gravity removed per axis, ignoring anything during a turn (carving is sideways acceleration too).
 - Worst case over 100 seeds: steps within 1.3%; turns, directions and swings exact; pushes off by up to 2 at 25 Hz with heavy noise. With very heavy noise (0.8 m/s²) at 25 Hz, standing still can show false steps.
+
+## Apple Health
+
+Reads `export.xml` (`exportar.xml` in Portuguese) from the Health app, in streaming, so large exports don't need to fit in memory. Only steps, walking/running distance, active energy, heart rate, sleep and workouts are read.
+
+- The day is the local date written in the file, not the time zone of the computer reading it. Quantities count on the day they start. Sleep counts on the day you wake up.
+- Phone and watch often count the same steps. Sources are never added up: per day and per metric, the source with the largest total wins. Every source's total stays in `bySource` in the JSON.
+- Exact repeats (same type, source, start, end and value) are dropped. Some apps write the same record again on every sync.
+- Sleep: overlapping records from one source are merged. Some apps only write "in bed", with no stages; then asleep is 0 and only time in bed is shown.
+- Workouts keep the Health type (`Running`, `TraditionalStrengthTraining`…) and map to a sport when there is one. The export has no per-second data for them.
+- Heart rate is only tested on synthetic data so far.

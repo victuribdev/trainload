@@ -47,6 +47,7 @@
     "prepack": "pnpm run build"
   },
   "dependencies": {
+    "@trainload/apple-health": "workspace:*",
     "@trainload/core": "workspace:*",
     "@trainload/fit": "workspace:*",
     "@trainload/hr": "workspace:*",

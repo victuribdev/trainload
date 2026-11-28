@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { writeFitRide } from "@trainload/fit";
 import { type Samples, syntheticSkate, syntheticWalk } from "@trainload/motion";
 import { afterAll, describe, expect, it } from "vitest";
@@ -210,5 +211,26 @@ describe("trainload CLI", () => {
     const { io, err } = capture();
     expect(await run(["load", dir, "--max-hr", "190"], io)).toBe(1);
     expect(err[0]).toContain("--rest-hr, --max-hr and --sex");
+  });
+
+  it("summarizes an Apple Health export by day", async () => {
+    const xml = fileURLToPath(
+      new URL("../../apple-health/fixtures/export.xml", import.meta.url),
+    );
+    const text = capture();
+    expect(await run(["health", xml, "--from", "2026-01-10"], text.io)).toBe(0);
+    expect(text.out[1]).toMatch(
+      /^2026-01-10\s+1,200\s+0\.80\s+-\s+Running 30:00$/,
+    );
+    expect(text.out[2]).toMatch(/^2026-01-11\s+300\s+-\s+7h00$/);
+    expect(text.out.join("\n")).toContain("Skipped 2 duplicate records.");
+
+    const json = capture();
+    await run(["health", xml, "--to", "2026-01-09", "--json"], json.io);
+    expect(JSON.parse(json.out.join("\n")).days).toHaveLength(1);
+
+    const bad = capture();
+    expect(await run(["health", xml, "--from", "28/11"], bad.io)).toBe(1);
+    expect(bad.err[0]).toContain("--from must be a date");
   });
 });
