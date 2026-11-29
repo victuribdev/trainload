@@ -92,14 +92,21 @@ export function decodeFrame(bytes: Uint8Array): FrameResult {
 
 /**
  * Joins notifications into whole frames. A notification starting with BC
- * opens a new frame and drops any unfinished one.
+ * opens a new frame. While a frame is unfinished, data bytes can be BC too:
+ * a notification that fits in what is missing is taken as the rest of that
+ * frame. A longer one that holds a whole valid frame drops the unfinished one.
  */
 export class FrameAssembler {
   #buf: number[] = [];
 
   push(chunk: Uint8Array): FrameResult[] {
-    if (chunk[0] === START && chunk.length >= 4) this.#buf = [...chunk];
-    else if (this.#buf.length > 0) this.#buf.push(...chunk);
+    const opens = chunk[0] === START && chunk.length >= 4;
+    const missing = 4 + (this.#buf[3] ?? 0) + 1 - this.#buf.length;
+    const restart =
+      this.#buf.length === 0 || (chunk.length > missing && holdsFrame(chunk));
+    if (opens && restart) {
+      this.#buf = [...chunk];
+    } else if (this.#buf.length > 0) this.#buf.push(...chunk);
     else return [];
     const out: FrameResult[] = [];
     while (this.#buf.length >= 4) {
@@ -111,4 +118,9 @@ export class FrameAssembler {
     }
     return out;
   }
+}
+
+function holdsFrame(chunk: Uint8Array): boolean {
+  const total = 4 + (chunk[3] ?? 0) + 1;
+  return chunk.length >= total && decodeFrame(chunk.slice(0, total)).ok;
 }

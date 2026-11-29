@@ -9,6 +9,7 @@
 - `@trainload/ble-watch`: `parseCapture` reads hex frames from a text capture.
 - CLI: `day` joins the phone export and a watch capture for one day.
 - `apps/mobile` (experimental): Expo app that syncs today from the K22 watch over BLE, read-only, and keeps each day. Runs as a web page (Web Bluetooth, published on GitHub Pages) for Bluefy on the iPhone.
+- `@trainload/ble-watch`: `FrameAssembler` no longer drops a frame when a notification inside it starts with the byte BC.
 
 ## 0.1.0
 

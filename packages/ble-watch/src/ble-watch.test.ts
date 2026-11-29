@@ -75,6 +75,26 @@ describe("frames", () => {
     expect(a.push(Uint8Array.from([1, 2, 3]))).toEqual([]);
   });
 
+  it("keeps a data byte BC that starts a notification", () => {
+    const data = new Array(96).fill(0);
+    data.splice(76, 2, ...u16(700)); // 700 = BC 02, at frame byte 80
+    const frame = answer(COMMANDS.stepsByHour, data);
+    const a = new FrameAssembler();
+    for (let i = 0; i < 80; i += 20) a.push(frame.slice(i, i + 20));
+    expect(frame[80]).toBe(0xbc);
+    const [done] = a.push(frame.slice(80));
+    expect(done).toMatchObject({ ok: true, cmd: 0x4a });
+  });
+
+  it("drops an unfinished frame when a whole new one arrives", () => {
+    const lost = answer(COMMANDS.stepsByHour, new Array(96).fill(7));
+    const next = answer(COMMANDS.stepsByHour, new Array(96).fill(9));
+    const a = new FrameAssembler();
+    a.push(lost.slice(0, 20));
+    const [done] = a.push(next);
+    expect(done?.ok && done.data[0]).toBe(9);
+  });
+
   it("returns two frames that arrive in one notification", () => {
     const one = answer(COMMANDS.model, [0x4b, 0x32, 0x32]);
     const two = answer(COMMANDS.battery, [80, ...u16(4000), 0, 0]);
