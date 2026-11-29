@@ -29,6 +29,17 @@ export interface DayDetail {
   readonly stepsByHour?: readonly number[];
   /** Heart rate per half hour, 48 values from 00:00, null if not measured. */
   readonly heartRate?: readonly (number | null)[];
+  /** SpO2 % per half hour, same slots. */
+  readonly spo2?: readonly (number | null)[];
+  /** What the watch keeps about each workout, by its start time. */
+  readonly workouts?: Readonly<Record<string, WorkoutDetail>>;
+}
+
+export interface WorkoutDetail {
+  readonly averageHeartRate: number | null;
+  /** One value per minute from the start. */
+  readonly heartRatePerMinute: readonly number[];
+  readonly steps: number;
 }
 
 export type StoredDay = DaySummary & { readonly detail?: DayDetail };
@@ -153,8 +164,13 @@ export function onTime(day: StoredDay): StoredDay {
 
 function merge(next: StoredDay, prev: StoredDay | null): StoredDay {
   if (!prev) return next;
-  const stepsByHour = next.detail?.stepsByHour ?? prev.detail?.stepsByHour;
-  const heartRate = next.detail?.heartRate ?? prev.detail?.heartRate;
+  const detail: DayDetail = {};
+  for (const key of ["stepsByHour", "heartRate", "spo2"] as const) {
+    const v = next.detail?.[key] ?? prev.detail?.[key];
+    if (v) Object.assign(detail, { [key]: v });
+  }
+  const workouts = { ...prev.detail?.workouts, ...next.detail?.workouts };
+  if (Object.keys(workouts).length > 0) Object.assign(detail, { workouts });
   return {
     date: next.date,
     steps: next.steps ?? prev.steps,
@@ -163,13 +179,6 @@ function merge(next: StoredDay, prev: StoredDay | null): StoredDay {
     heartRate: next.heartRate ?? prev.heartRate,
     sleep: next.sleep ?? prev.sleep,
     workouts: next.workouts.length > 0 ? next.workouts : prev.workouts,
-    ...(stepsByHour || heartRate
-      ? {
-          detail: {
-            ...(stepsByHour ? { stepsByHour } : {}),
-            ...(heartRate ? { heartRate } : {}),
-          },
-        }
-      : {}),
+    ...(Object.keys(detail).length > 0 ? { detail } : {}),
   };
 }

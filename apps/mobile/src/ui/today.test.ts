@@ -85,14 +85,67 @@ describe("todayView", () => {
     });
     expect(v.workouts).toEqual([
       {
+        key: "2026-01-11T08:00:00-03:00",
         title: "Workout",
         time: "08:00–09:05",
+        start: "08:00",
+        end: "09:05",
         duration: "1h05",
         kcal: "413 kcal",
+        distance: null,
+        heartRate: null,
+        steps: null,
       },
     ]);
     expect(v.sleepNight?.time).toBe("23:30–06:30");
     expect(v.heartByHalfHour?.[16]).toBe(151);
+  });
+
+  it("shows a walk with its per-minute heart rate, SpO2 and distance", () => {
+    const base = full.workouts[0];
+    if (!base) throw new Error("fixture has a workout");
+    const walk: StoredDay = {
+      ...full,
+      distanceMeters: {
+        value: 1514.2,
+        source: "K22",
+        bySource: { K22: 1514.2 },
+      },
+      workouts: [
+        {
+          ...base,
+          sport: "walking",
+          distanceMeters: 1371.4,
+        },
+      ],
+      detail: {
+        spo2: [96, null, 97, null],
+        workouts: {
+          "2026-01-11T08:00:00-03:00": {
+            averageHeartRate: 112,
+            heartRatePerMinute: [100, 0, 130, 120],
+            steps: 1679,
+          },
+        },
+      },
+    };
+    const v = todayView(walk);
+    expect(v.spo2).toBe("97%");
+    expect(v.distance).toBe("1.51 km");
+    expect(v.workouts[0]).toMatchObject({
+      title: "Walk",
+      distance: "1.37 km",
+      steps: "1,679",
+      heartRate: {
+        average: 112,
+        min: 100,
+        max: 130,
+        perMinute: [100, 130, 120],
+      },
+    });
+    expect(v.activityRows.find((r) => r.label === "Distance")?.value).toBe(
+      "1.51 km",
+    );
   });
 
   it("compares with the average of earlier days only", () => {

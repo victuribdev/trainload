@@ -109,7 +109,7 @@ export function decodeSleep(data: Uint8Array): WatchSleep | null {
 export interface WatchWorkout {
   /** Sport code used by the watch; the mapping to names is unknown. */
   readonly sportCode: number;
-  /** Unconfirmed: probably the max. */
+  /** Not the max: 0 on a real walk whose per-minute max was 149. Unknown. */
   readonly heartRate: number;
   readonly averageHeartRate: number;
   readonly custom: number;
@@ -121,7 +121,7 @@ export interface WatchWorkout {
   readonly durationSeconds: number;
   readonly steps: number;
   readonly kcal: number;
-  /** Distance ÷ 10 as sent; the unit is unconfirmed. */
+  /** Tenths of a metre: see `distanceMeters`. */
   readonly distanceRaw: number;
   /** One value per minute, at most 120. */
   readonly heartRatePerMinute: number[];
@@ -129,7 +129,9 @@ export interface WatchWorkout {
 
 /**
  * 0x50, the last workout started on the watch. A 1-byte answer means none.
- * Layout unconfirmed: no real workout read yet.
+ * Checked on a real 28 min walk (29/11): sport code, average heart rate,
+ * start and end as local time, duration, steps, kcal×10, distance and one
+ * heart rate per minute. The end needs no 8 h correction on this firmware.
  */
 export function decodeWorkout(data: Uint8Array): WatchWorkout | null {
   if (data.length <= 1) return null;
@@ -162,6 +164,14 @@ export interface TodayTotals {
   readonly seconds: number;
 }
 
+/**
+ * Distances come in tenths of a metre. Checked 29/11: 0x69 gave 15142
+ * (1.51 km for 1869 steps) and 0x50 gave 13714 (1.37 km for 1679 steps).
+ */
+export function distanceMeters(raw: number): number {
+  return Math.round(raw) / 10;
+}
+
 /** 0x51, today's totals. Layout and units unconfirmed. */
 export function decodeTodayTotals(data: Uint8Array): TodayTotals {
   need(data, 16, "today's totals");
@@ -177,14 +187,15 @@ export interface DaySnapshot {
   readonly steps: number;
   readonly kcal: number;
   readonly distanceRaw: number;
-  /** Latest reading; null if not measured. */
+  /** Last reading, not live; null if not measured. */
   readonly heartRate: number | null;
   readonly spo2: number | null;
 }
 
 /**
- * 0x69, today at a glance. Heart rate position checked on the watch;
- * steps, kcal and distance were 0 at the time, so their scale is unconfirmed.
+ * 0x69, today at a glance. Checked 29/11: steps and kcal×10 match the sum
+ * of 0x4a, distance is in tenths of a metre. The heart rate is the last
+ * reading, not a live one: it stayed the same for hours.
  */
 export function decodeDaySnapshot(data: Uint8Array): DaySnapshot {
   need(data, 14, "day summary");

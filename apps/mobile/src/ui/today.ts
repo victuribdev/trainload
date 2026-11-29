@@ -41,10 +41,23 @@ export interface Row {
 }
 
 export interface WorkoutView {
+  /** Start time as stored, to find the workout again. */
+  readonly key: string;
   readonly title: string;
   readonly time: string;
+  readonly start: string;
+  readonly end: string;
   readonly duration: string;
   readonly kcal: string | null;
+  readonly distance: string | null;
+  /** From the watch's per-minute heart rate; null if it sent none. */
+  readonly heartRate: {
+    readonly average: number;
+    readonly min: number;
+    readonly max: number;
+    readonly perMinute: readonly number[];
+  } | null;
+  readonly steps: string | null;
 }
 
 export interface SleepView {
@@ -61,6 +74,9 @@ export interface TodayView {
   /** Plain facts about the day, no verdicts. */
   readonly insight: readonly string[];
   readonly heartRange: string | null;
+  /** Last SpO2 of the day, e.g. "97%". */
+  readonly spo2: string | null;
+  readonly distance: string | null;
   readonly sleepRows: readonly Row[];
   readonly activityRows: readonly Row[];
   readonly workouts: readonly WorkoutView[];
@@ -133,6 +149,10 @@ export function todayView(
       { label: "Lowest / highest", value: `${hr.min} / ${hr.max} bpm` },
     );
   }
+  const meters = day?.distanceMeters?.value;
+  if (meters != null) {
+    activityRows.push({ label: "Distance", value: km(meters) });
+  }
   const kcal = day?.activeEnergyKcal?.value;
   if (kcal != null) {
     activityRows.push({
@@ -164,12 +184,36 @@ export function todayView(
     heartRange: hr ? `${hr.min}–${hr.max}` : null,
     sleepRows,
     activityRows,
-    workouts: (day?.workouts ?? []).map((w) => ({
-      title: w.type.startsWith("watch sport") ? "Workout" : w.type,
-      time: `${clock(w.start)}–${clock(w.end)}`,
-      duration: duration(Math.round(w.durationSeconds / 60)),
-      kcal: w.energyKcal == null ? null : `${Math.round(w.energyKcal)} kcal`,
-    })),
+    spo2: lastOf(day?.detail?.spo2),
+    distance: meters == null ? null : km(meters),
+    workouts: (day?.workouts ?? []).map((w) => {
+      const extra = day?.detail?.workouts?.[w.start];
+      const perMinute = (extra?.heartRatePerMinute ?? []).filter((v) => v > 0);
+      return {
+        key: w.start,
+        title: w.sport === "walking" ? "Walk" : "Workout",
+        time: `${clock(w.start)}–${clock(w.end)}`,
+        start: clock(w.start),
+        end: clock(w.end),
+        duration: duration(Math.round(w.durationSeconds / 60)),
+        kcal: w.energyKcal == null ? null : `${Math.round(w.energyKcal)} kcal`,
+        distance: w.distanceMeters ? km(w.distanceMeters) : null,
+        heartRate:
+          perMinute.length > 0
+            ? {
+                average:
+                  extra?.averageHeartRate ??
+                  Math.round(
+                    perMinute.reduce((a, b) => a + b, 0) / perMinute.length,
+                  ),
+                min: Math.min(...perMinute),
+                max: Math.max(...perMinute),
+                perMinute,
+              }
+            : null,
+        steps: extra?.steps ? thousands(extra.steps) : null,
+      };
+    }),
     sleepNight: night
       ? {
           time: `${clock(night.start)}–${clock(night.end)}`,
@@ -227,6 +271,15 @@ function withDelta(
       days: xs.length,
     },
   };
+}
+
+function lastOf(xs: readonly (number | null)[] | undefined): string | null {
+  const v = [...(xs ?? [])].reverse().find((x) => x != null);
+  return v == null ? null : `${v}%`;
+}
+
+export function km(meters: number): string {
+  return `${(meters / 1000).toFixed(2)} km`;
 }
 
 export function duration(minutes: number): string {

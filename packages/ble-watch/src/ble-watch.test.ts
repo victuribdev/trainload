@@ -12,6 +12,7 @@ import {
   decodeText,
   decodeTodayTotals,
   decodeWorkout,
+  distanceMeters,
   encodeFrame,
   FrameAssembler,
   parseCapture,
@@ -329,6 +330,7 @@ describe("watchDay", () => {
         start: "2026-01-11T18:00:00+01:00",
         end: "2026-01-11T18:30:00+01:00",
         durationSeconds: 1800,
+        distanceMeters: 0,
         energyKcal: 0,
       },
     ]);
@@ -374,5 +376,12 @@ describe("parseCapture", () => {
     const bad = stepsFrame.slice();
     bad[bad.length - 1] = (bad.at(-1) ?? 0) ^ 1;
     expect(parseCapture(hex(bad))).toEqual([]);
+  });
+});
+
+describe("distance", () => {
+  it("comes in tenths of a metre", () => {
+    expect(distanceMeters(15142)).toBe(1514.2);
+    expect(distanceMeters(0)).toBe(0);
   });
 });

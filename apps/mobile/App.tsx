@@ -36,7 +36,6 @@ import {
   Band,
   Bolt,
   Chevron,
-  Dumbbell,
   Heart,
   Home,
   Moon,
@@ -63,6 +62,8 @@ export default function App() {
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [screen, setScreen] = useState<Screen>("today");
+  /** Start time of the workout on screen, over whatever screen is open. */
+  const [workoutKey, setWorkoutKey] = useState<string | null>(null);
   /** Export text shown in a box when neither share nor copy works. */
   const [shown, setShown] = useState<string | null>(null);
   const { width } = useWindowDimensions();
@@ -165,6 +166,7 @@ export default function App() {
   const day = days.find((d) => d.date === date) ?? null;
   const v = todayView(day, days);
   const inner = Math.min(width, 480) - 32;
+  const workout = v.workouts.find((w) => w.key === workoutKey) ?? null;
 
   if (!fontsLoaded) {
     return (
@@ -190,7 +192,13 @@ export default function App() {
       <SafeAreaView style={styles.flex}>
         <StatusBar style="light" />
         <ScrollView contentContainerStyle={styles.content}>
-          {screen === "today" ? (
+          {workout ? (
+            <WorkoutScreen
+              w={workout}
+              pill={pill}
+              back={() => setWorkoutKey(null)}
+            />
+          ) : screen === "today" ? (
             <TodayScreen
               v={v}
               inner={inner}
@@ -199,6 +207,7 @@ export default function App() {
               date={date}
               open={setScreen}
               send={send}
+              openWorkout={setWorkoutKey}
             />
           ) : (
             <Detail
@@ -207,6 +216,7 @@ export default function App() {
               inner={inner}
               pill={pill}
               back={() => setScreen("today")}
+              openWorkout={setWorkoutKey}
             />
           )}
         </ScrollView>
@@ -215,7 +225,15 @@ export default function App() {
             <Text style={styles.toastText}>{status}</Text>
           </Pressable>
         ) : null}
-        <TabBar screen={screen} open={setScreen} sync={sync} busy={busy} />
+        <TabBar
+          screen={screen}
+          open={(next) => {
+            setWorkoutKey(null);
+            setScreen(next);
+          }}
+          sync={sync}
+          busy={busy}
+        />
         {shown !== null ? (
           <View style={styles.sheet}>
             <Text style={styles.cardTitle}>
@@ -246,6 +264,7 @@ function TodayScreen(props: {
   date: string;
   open: (s: Screen) => void;
   send: () => void;
+  openWorkout: (key: string) => void;
 }) {
   const { v, last } = props;
   const size = Math.min(124, Math.floor((props.inner - 24) / 3));
@@ -302,29 +321,39 @@ function TodayScreen(props: {
           </Text>
           <Text style={styles.tileSub}>
             {last?.heartRateNow && last.date === props.date
-              ? `BPM, LOW–HIGH · NOW ${last.heartRateNow}`
+              ? `BPM, LOW–HIGH · LAST ${last.heartRateNow}`
               : "BPM, LOW–HIGH"}
           </Text>
         </Pressable>
         <View style={styles.tile}>
-          <TileHead label="WATCH" chevron={false} />
-          <Text style={styles.tileValue}>
-            {last?.batteryPercent != null ? `${last.batteryPercent}%` : "–"}
+          <TileHead label="BLOOD OXYGEN" chevron={false} />
+          <Text style={[styles.tileValue, { color: colors.sleep }]}>
+            {v.spo2 ?? "–"}
           </Text>
+          <Text style={styles.tileSub}>SPO2, LAST READING</Text>
+        </View>
+      </View>
+      <View style={[styles.tile, styles.watchTile]}>
+        <View>
+          <TileHead label="WATCH" chevron={false} />
           <Text style={styles.tileSub}>
             {last ? `SYNCED ${syncedAt(last.at)}` : "NOT SYNCED YET"}
+            {v.distance ? `  ·  ${v.distance.toUpperCase()} TODAY` : ""}
           </Text>
           <Pressable onPress={props.send} hitSlop={8} style={styles.sendData}>
             <Text style={styles.sendDataText}>SEND DATA ›</Text>
           </Pressable>
         </View>
+        <Text style={styles.tileValue}>
+          {last?.batteryPercent != null ? `${last.batteryPercent}%` : "–"}
+        </Text>
       </View>
 
       <View style={styles.myDay}>
         <Text style={styles.h1}>My Day</Text>
       </View>
 
-      <Activities v={v} />
+      <Activities v={v} open={props.openWorkout} />
 
       <Card title="HEART RATE" sub="Every half hour">
         {v.heartByHalfHour?.some((x) => x !== null) ? (
@@ -359,6 +388,7 @@ function Detail(props: {
   inner: number;
   pill: ReactNode;
   back: () => void;
+  openWorkout: (key: string) => void;
 }) {
   const { v } = props;
   const sleep = props.screen === "sleep";
@@ -443,7 +473,7 @@ function Detail(props: {
         </Card>
       ) : (
         <>
-          <Activities v={v} />
+          <Activities v={v} open={props.openWorkout} />
           <Card title="STEPS" sub="Every hour">
             {v.stepsByHour?.some((x) => x > 0) ? (
               <Bars
@@ -472,13 +502,17 @@ function Detail(props: {
   );
 }
 
-function Activities({ v }: { v: View_ }) {
+function Activities({ v, open }: { v: View_; open: (key: string) => void }) {
   return (
     <View style={styles.card}>
       <Text style={styles.cardTitle}>ACTIVITIES</Text>
       {v.workouts.length ? (
         v.workouts.map((w) => (
-          <View key={w.time} style={styles.activity}>
+          <Pressable
+            key={w.key}
+            style={styles.activity}
+            onPress={() => open(w.key)}
+          >
             <View style={styles.activityBadge}>
               <Text style={styles.activityBadgeText}>{w.duration}</Text>
             </View>
@@ -486,16 +520,82 @@ function Activities({ v }: { v: View_ }) {
               <Text style={styles.activityTitle}>{w.title.toUpperCase()}</Text>
               <Text style={styles.activitySub}>
                 {w.time}
+                {w.distance ? `  ·  ${w.distance}` : ""}
                 {w.kcal ? `  ·  ${w.kcal}` : ""}
               </Text>
             </View>
-            <Dumbbell color={colors.workout} />
-          </View>
+            {w.heartRate ? (
+              <Text style={styles.activityHr}>{w.heartRate.average} bpm</Text>
+            ) : null}
+            <Chevron color={colors.muted} size={12} />
+          </Pressable>
         ))
       ) : (
         <Empty text="No workouts on the watch for this day." />
       )}
     </View>
+  );
+}
+
+function WorkoutScreen(props: {
+  w: View_["workouts"][number];
+  pill: ReactNode;
+  back: () => void;
+}) {
+  const { w } = props;
+  const hr = w.heartRate;
+  const rows: Row[] = [
+    { label: "Time", value: w.time },
+    ...(hr
+      ? [
+          { label: "Average heart rate", value: `${hr.average} bpm` },
+          { label: "Highest / lowest", value: `${hr.max} / ${hr.min} bpm` },
+        ]
+      : []),
+    ...(w.distance ? [{ label: "Distance", value: w.distance }] : []),
+    ...(w.steps ? [{ label: "Steps", value: w.steps }] : []),
+    ...(w.kcal ? [{ label: "Energy", value: w.kcal }] : []),
+  ];
+  return (
+    <>
+      <View style={styles.topBar}>
+        <Pressable onPress={props.back} style={styles.back} hitSlop={12}>
+          <Chevron color={colors.text} size={14} left />
+          <Text style={styles.backText}>BACK</Text>
+        </Pressable>
+        {props.pill}
+        <View style={styles.backSpacer} />
+      </View>
+
+      <View style={styles.hero}>
+        <Text style={styles.heroLabel}>{w.title.toUpperCase()}</Text>
+        <Text style={styles.workoutBig}>{w.duration}</Text>
+        {hr ? (
+          <Text style={[styles.heroLabel, { color: colors.heart }]}>
+            {hr.average} BPM AVERAGE
+          </Text>
+        ) : null}
+      </View>
+
+      <Card title="HEART RATE" sub="Every minute">
+        {hr ? (
+          <Bars
+            values={hr.perMinute}
+            color={colors.heart}
+            height={110}
+            ticks={[w.start, w.end]}
+          />
+        ) : (
+          <Empty text="The watch sent no heart rate for this workout." />
+        )}
+      </Card>
+
+      <View style={styles.rows}>
+        {rows.map((r) => (
+          <MetricRow key={r.label} row={r} />
+        ))}
+      </View>
+    </>
   );
 }
 
@@ -786,6 +886,18 @@ const styles = StyleSheet.create({
   legendText: { color: colors.muted, fontSize: 12 },
   empty: { color: colors.muted, fontSize: 14, lineHeight: 20 },
   sendData: { marginTop: 8 },
+  watchTile: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  activityHr: { color: colors.heart, fontFamily: fonts.bold, fontSize: 16 },
+  workoutBig: {
+    color: colors.text,
+    fontFamily: fonts.bold,
+    fontSize: 72,
+    lineHeight: 78,
+  },
   sheet: {
     position: "absolute",
     top: 0,

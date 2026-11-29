@@ -8,6 +8,7 @@ import {
   decodeSleep,
   decodeStepsByHour,
   decodeWorkout,
+  distanceMeters,
   FrameAssembler,
   readRequest,
   type WatchReading,
@@ -141,6 +142,7 @@ export async function syncToday(
   const workout = read("workout", decodeWorkout);
   const battery = read("battery", decodeBattery);
   const snapshot = read("daySummary", decodeDaySnapshot);
+  const spo2 = read("spo2Day", decodeHalfHourly);
 
   const reading: WatchReading = {
     date,
@@ -148,14 +150,29 @@ export async function syncToday(
     ...(heartRate ? { heartRate } : {}),
     ...(sleep !== undefined ? { sleep } : {}),
     ...(workout !== undefined ? { workout } : {}),
+    ...(snapshot
+      ? { distanceMeters: distanceMeters(snapshot.distanceRaw) }
+      : {}),
   };
 
+  const day = watchDay(reading, { utcOffsetMinutes });
+  const kept = day.workouts[0];
   const detail = {
     ...(stepsByHour ? { stepsByHour: stepsByHour.map((h) => h.steps) } : {}),
     ...(heartRate ? { heartRate } : {}),
+    ...(spo2 ? { spo2 } : {}),
+    ...(kept && workout
+      ? {
+          workouts: {
+            [kept.start]: {
+              averageHeartRate: workout.averageHeartRate || null,
+              heartRatePerMinute: workout.heartRatePerMinute,
+              steps: workout.steps,
+            },
+          },
+        }
+      : {}),
   };
-  const day = watchDay(reading, { utcOffsetMinutes });
-
   const raw: Record<string, string> = {};
   for (const [key, data] of answers) raw[key] = hex(data);
 
@@ -188,7 +205,7 @@ export async function syncToday(
     watchClockDate,
     nights,
     raw,
-    day: stepsByHour || heartRate ? { ...day, detail } : day,
+    day: Object.keys(detail).length > 0 ? { ...day, detail } : day,
     batteryPercent: battery?.percent ?? null,
     lastHeartRate: snapshot?.heartRate ?? null,
     missing,
