@@ -19,6 +19,7 @@ interface Characteristic extends EventTarget {
   writeValueWithoutResponse?(v: BufferSource): Promise<void>;
 }
 interface Device {
+  readonly id?: string;
   readonly gatt?: {
     connect(): Promise<{
       getPrimaryService(uuid: string): Promise<{
@@ -33,15 +34,23 @@ interface Bluetooth {
     acceptAllDevices: true;
     optionalServices: string[];
   }): Promise<Device>;
+  /** Devices this page was allowed before. Not in every browser (confirmar in Bluefy). */
+  getDevices?(): Promise<Device[]>;
 }
 
+/** The watch picked earlier while this page is open: reconnect without the picker. */
+let known: Device | null = null;
+
 /**
- * Must run straight from a tap: browsers only open the device picker on a
- * user gesture. The picker lists every device nearby. On iOS the watch
- * may show as a code, not "Watch 9": the address is hidden and the name
- * is not always in the advertising. A device without the NJJ service gets
- * a clear "not the watch" error so the next code can be tried. A filter on
- * manufacturer 0xBCBC left Bluefy hanging (29/11), so there is none.
+ * Reconnects to the watch picked before, without the picker: first the one
+ * from this page visit, then the ones the browser remembers (getDevices).
+ * Only if none answers does it open the picker, which needs a tap.
+ *
+ * The picker lists every device nearby. On iOS the watch may show as a
+ * code, not "Watch 9": the address is hidden and the name is not always in
+ * the advertising. A device without the NJJ service gets a clear "not the
+ * watch" error so the next code can be tried. A filter on manufacturer
+ * 0xBCBC left Bluefy hanging (29/11), so there is none.
  */
 export async function connectWatch(): Promise<ConnectedWatch> {
   const bluetooth = (navigator as { bluetooth?: Bluetooth }).bluetooth;
@@ -50,6 +59,21 @@ export async function connectWatch(): Promise<ConnectedWatch> {
       "This browser has no Web Bluetooth. On iPhone, open it in Bluefy.",
     );
   }
+  const remembered = await bluetooth.getDevices?.().catch(() => []);
+  const candidates = [
+    ...(known ? [known] : []),
+    ...(remembered ?? []).filter((d) => d.id !== known?.id),
+  ];
+  for (const device of candidates) {
+    try {
+      const watch = await withTimeout(open(device), 8000);
+      known = device;
+      return watch;
+    } catch {
+      // Out of range or not the watch: try the next one, then the picker.
+      device.gatt?.disconnect();
+    }
+  }
   const device = await step(
     "picker",
     bluetooth.requestDevice({
@@ -57,6 +81,28 @@ export async function connectWatch(): Promise<ConnectedWatch> {
       optionalServices: [NJJ_SERVICE],
     }),
   );
+  const watch = await open(device);
+  known = device;
+  return watch;
+}
+
+function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("timeout")), ms);
+    work.then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      (e: unknown) => {
+        clearTimeout(timer);
+        reject(e);
+      },
+    );
+  });
+}
+
+async function open(device: Device): Promise<ConnectedWatch> {
   const gatt = device.gatt;
   if (!gatt) throw new Error("connect: the device has no GATT server.");
   let notify: Characteristic;
