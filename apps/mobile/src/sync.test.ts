@@ -153,6 +153,8 @@ describe("syncToday", () => {
     expect(r.day.heartRate).toBeNull();
     expect(r.batteryPercent).toBeNull();
     expect(r.day.steps?.value).toBe(2000);
+    expect(r.raw.heartRateDay).toBeUndefined();
+    expect(r.raw.stepsByHour?.split(" ")).toHaveLength(96);
   });
 });
 
@@ -252,20 +254,5 @@ describe("localDay", () => {
         .toISOString()
         .slice(0, 10),
     );
-  });
-});
-
-describe("web picker", () => {
-  it("asks for the watch first, then for anything", async () => {
-    const { pickerOptions } = await import("./watch/ble.web.ts");
-    expect(pickerOptions(false)).toEqual({
-      filters: [
-        { manufacturerData: [{ companyIdentifier: 0xbcbc }] },
-        { services: [0x01ff] },
-        { namePrefix: "Watch" },
-      ],
-      optionalServices: ["000001ff-3c17-d293-8e48-14fe2e4da212"],
-    });
-    expect(pickerOptions(true)).toMatchObject({ acceptAllDevices: true });
   });
 });

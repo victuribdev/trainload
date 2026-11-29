@@ -38,6 +38,8 @@ export interface SyncLog {
   readonly date: string;
   readonly batteryPercent: number | null;
   readonly missing: readonly string[];
+  /** Hex of each answer. Kept by the web store only, for "Send data". */
+  readonly raw?: Readonly<Record<string, string>>;
 }
 
 /** What the app needs from a store: SQLite on the phone, browser storage on the web. */

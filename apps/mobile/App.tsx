@@ -13,8 +13,10 @@ import {
   Pressable,
   SafeAreaView,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
+  TextInput,
   useWindowDimensions,
   View,
 } from "react-native";
@@ -29,6 +31,7 @@ import {
   GlowCard,
   Split,
 } from "./src/ui/charts.tsx";
+import { exportText } from "./src/ui/export.ts";
 import {
   Band,
   Bolt,
@@ -60,6 +63,8 @@ export default function App() {
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [screen, setScreen] = useState<Screen>("today");
+  /** Export text shown in a box when neither share nor copy works. */
+  const [shown, setShown] = useState<string | null>(null);
   const { width } = useWindowDimensions();
 
   const reload = useCallback(async (s: Days) => {
@@ -76,14 +81,24 @@ export default function App() {
     })().catch((e: unknown) => setStatus(String(e)));
   }, [reload]);
 
+  // While the device picker is open, a tap starts over instead of being
+  // ignored: if the browser never answers, the button would stay dead.
+  const picking = useRef(false);
+  const run = useRef(0);
+
   const sync = useCallback(async () => {
     const s = store.current;
-    if (!s || busy) return;
+    if (!s || (busy && !picking.current)) return;
+    const me = ++run.current;
     setBusy(true);
     setStatus("Looking for the watch…");
     let watch: Awaited<ReturnType<typeof connectWatch>> | null = null;
     try {
-      watch = await connectWatch();
+      picking.current = true;
+      watch = await connectWatch().finally(() => {
+        if (run.current === me) picking.current = false;
+      });
+      if (run.current !== me) return; // a newer tap took over
       setStatus("Reading…");
       const today = localDay();
       const r = await syncToday(watch.link, today);
@@ -92,6 +107,7 @@ export default function App() {
         date: today.date,
         batteryPercent: r.batteryPercent,
         missing: [...r.missing, ...r.unreadable],
+        raw: r.raw,
       });
       await reload(s);
       setDate(today.date);
@@ -103,15 +119,38 @@ export default function App() {
             : "",
         ]
           .filter(Boolean)
-          .join("\n"),
+          .join("\n") || "Synced.",
       );
     } catch (e) {
-      setStatus(e instanceof Error ? e.message : String(e));
+      if (run.current === me) {
+        setStatus(e instanceof Error ? e.message : String(e));
+      }
     } finally {
       await watch?.disconnect().catch(() => {});
-      setBusy(false);
+      if (run.current === me) setBusy(false);
     }
   }, [busy, reload]);
+
+  const send = useCallback(async () => {
+    const text = exportText(days, last);
+    try {
+      const r = await Share.share({ message: text });
+      if (r.action !== Share.dismissedAction) setStatus("Data shared.");
+      return;
+    } catch {
+      // No share sheet here: try the clipboard.
+    }
+    const clip = (
+      navigator as { clipboard?: { writeText(t: string): Promise<void> } }
+    ).clipboard;
+    try {
+      if (!clip) throw new Error("no clipboard");
+      await clip.writeText(text);
+      setStatus("Data copied. Paste it where you want to send it.");
+    } catch {
+      setShown(text);
+    }
+  }, [days, last]);
 
   // Today first, then every stored day, newest first.
   const today = localDay().date;
@@ -152,6 +191,7 @@ export default function App() {
               pill={pill}
               last={last}
               open={setScreen}
+              send={send}
             />
           ) : (
             <Detail
@@ -162,9 +202,30 @@ export default function App() {
               back={() => setScreen("today")}
             />
           )}
-          {status ? <Text style={styles.status}>{status}</Text> : null}
         </ScrollView>
+        {status ? (
+          <Pressable style={styles.toast} onPress={() => setStatus("")}>
+            <Text style={styles.toastText}>{status}</Text>
+          </Pressable>
+        ) : null}
         <TabBar screen={screen} open={setScreen} sync={sync} busy={busy} />
+        {shown !== null ? (
+          <View style={styles.sheet}>
+            <Text style={styles.cardTitle}>
+              SELECT ALL AND COPY, THEN PASTE IT WHERE YOU WANT
+            </Text>
+            <TextInput
+              style={styles.sheetText}
+              value={shown}
+              multiline
+              selectTextOnFocus
+              showSoftInputOnFocus={false}
+            />
+            <Pressable onPress={() => setShown(null)} style={styles.sheetClose}>
+              <Text style={styles.sendDataText}>CLOSE</Text>
+            </Pressable>
+          </View>
+        ) : null}
       </SafeAreaView>
     </View>
   );
@@ -176,6 +237,7 @@ function TodayScreen(props: {
   pill: ReactNode;
   last: SyncLog | null;
   open: (s: Screen) => void;
+  send: () => void;
 }) {
   const { v, last } = props;
   const size = Math.min(124, Math.floor((props.inner - 24) / 3));
@@ -240,6 +302,9 @@ function TodayScreen(props: {
           <Text style={styles.tileSub}>
             {last ? `SYNCED ${syncedAt(last.at)}` : "NOT SYNCED YET"}
           </Text>
+          <Pressable onPress={props.send} hitSlop={8} style={styles.sendData}>
+            <Text style={styles.sendDataText}>SEND DATA ›</Text>
+          </Pressable>
         </View>
       </View>
 
@@ -519,7 +584,6 @@ function TabBar(props: {
       </View>
       <Pressable
         onPress={props.sync}
-        disabled={props.busy}
         accessibilityLabel="Sync watch"
         style={({ pressed }) => [
           styles.syncButton,
@@ -709,7 +773,43 @@ const styles = StyleSheet.create({
   legend: { flexDirection: "row", gap: 16, flexWrap: "wrap" },
   legendText: { color: colors.muted, fontSize: 12 },
   empty: { color: colors.muted, fontSize: 14, lineHeight: 20 },
-  status: { color: colors.awake, fontSize: 13, textAlign: "center" },
+  sendData: { marginTop: 8 },
+  sheet: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: colors.bgBottom,
+    padding: 16,
+    gap: 12,
+  },
+  sheetText: {
+    flex: 1,
+    color: colors.text,
+    backgroundColor: colors.card,
+    borderRadius: 12,
+    padding: 12,
+    fontSize: 12,
+    fontFamily: "monospace",
+  },
+  sheetClose: { alignSelf: "center", padding: 12 },
+  sendDataText: { ...label, color: colors.link, fontSize: 13 },
+  toast: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    bottom: 92,
+    maxWidth: 448,
+    alignSelf: "center",
+    backgroundColor: colors.cardHi,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.15)",
+  },
+  toastText: { color: colors.text, fontSize: 14, lineHeight: 19 },
   back: { flexDirection: "row", alignItems: "center", gap: 4, width: 92 },
   backText: { ...label, fontSize: 14 },
   backSpacer: { width: 92 },

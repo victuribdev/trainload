@@ -56,6 +56,8 @@ export interface SyncResult {
   readonly missing: readonly Command[];
   /** Commands that answered with data the decoder could not read. */
   readonly unreadable: readonly Command[];
+  /** Data part of each answer, as hex, to check the decoders against. */
+  readonly raw: Readonly<Partial<Record<Command, string>>>;
 }
 
 export async function syncToday(
@@ -132,13 +134,24 @@ export async function syncToday(
   };
   const day = watchDay(reading, { utcOffsetMinutes });
 
+  const raw: Partial<Record<Command, string>> = {};
+  for (const command of SYNC_READS) {
+    const data = frames.findLast((f) => f.cmd === COMMANDS[command])?.data;
+    if (data) raw[command] = hex(data);
+  }
+
   return {
+    raw,
     day: stepsByHour || heartRate ? { ...day, detail } : day,
     batteryPercent: battery?.percent ?? null,
     lastHeartRate: snapshot?.heartRate ?? null,
     missing,
     unreadable,
   };
+}
+
+function hex(b: Uint8Array): string {
+  return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join(" ");
 }
 
 /** The phone's local date and UTC offset, as the sync wants them. */

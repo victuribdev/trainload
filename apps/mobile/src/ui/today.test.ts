@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { keepEarlier, type StoredDay } from "../store/days.ts";
+import { exportText } from "./export.ts";
 import { band, todayView } from "./today.ts";
 
 // Made-up days. None comes from a real watch.
@@ -131,5 +132,25 @@ describe("todayView", () => {
     expect(merged.detail?.stepsByHour?.[0]).toBe(1);
     expect(merged.detail?.heartRate).toEqual(full.detail?.heartRate);
     expect(keepEarlier(empty, null).detail).toBeUndefined();
+  });
+});
+
+describe("exportText", () => {
+  it("keeps the days and the raw answers of the last sync", () => {
+    const text = exportText(
+      [full],
+      {
+        at: "2026-01-11T10:00:00.000Z",
+        date: "2026-01-11",
+        batteryPercent: 64,
+        missing: [],
+        raw: { battery: "40 34 0d 00 00" },
+      },
+      new Date("2026-01-11T10:05:00.000Z"),
+    );
+    const back = JSON.parse(text);
+    expect(back.app).toBe("trainload");
+    expect(back.lastSync.raw.battery).toBe("40 34 0d 00 00");
+    expect(back.days[0].steps.value).toBe(12345);
   });
 });
