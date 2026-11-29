@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "trainload",
+    "slug": "trainload",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "io.github.victuribdev.trainload",
+      "supportsTablet": false
+    },
+    "android": {
+      "package": "io.github.victuribdev.trainload"
+    },
+    "plugins": [
+      [
+        "react-native-ble-manager",
+        {
+          "bluetoothAlwaysPermission": "trainload reads steps, sleep and heart rate from your watch over Bluetooth."
+        }
+      ],
+      "expo-sqlite"
+    ],
+    "web": {
+      "output": "single",
+      "name": "trainload"
+    },
+    "experiments": {
+      "baseUrl": "/trainload"
+    }
+  }
+}

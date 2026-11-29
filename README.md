@@ -60,6 +60,7 @@ if (parsed.ok) {
 - `@trainload/motion`: steps, swings, turns from motion sensors (experimental)
 - `@trainload/apple-health`: daily summary from an Apple Health export
 - `@trainload/ble-watch`: K22 smartwatch frames: steps per hour, heart rate, SpO2, sleep, workouts (experimental)
+- `apps/mobile`: phone app that reads the K22 watch over BLE; web build for Bluefy on GitHub Pages (experimental, not on npm)
 - `@trainload/mcp`: MCP server
 - `trainload`: CLI
 

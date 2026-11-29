@@ -1,0 +1,124 @@
+import type { DaySummary } from "@trainload/core";
+
+type Param = string | number | null;
+
+/** The part of expo-sqlite's database the store uses. Tests pass node:sqlite. */
+export interface SqlDb {
+  execAsync(sql: string): Promise<void>;
+  runAsync(sql: string, params: Param[]): Promise<unknown>;
+  getFirstAsync<T>(sql: string, params: Param[]): Promise<T | null>;
+  getAllAsync<T>(sql: string, params: Param[]): Promise<T[]>;
+}
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS days (
+  date TEXT PRIMARY KEY NOT NULL,
+  summary TEXT NOT NULL,
+  synced_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS syncs (
+  at TEXT PRIMARY KEY NOT NULL,
+  date TEXT NOT NULL,
+  battery_percent INTEGER,
+  missing TEXT NOT NULL
+);`;
+
+export interface SyncLog {
+  readonly at: string;
+  readonly date: string;
+  readonly batteryPercent: number | null;
+  readonly missing: readonly string[];
+}
+
+/** What the app needs from a store: SQLite on the phone, browser storage on the web. */
+export interface Days {
+  init(): Promise<void>;
+  save(day: DaySummary, log: SyncLog): Promise<DaySummary>;
+  get(date: string): Promise<DaySummary | null>;
+  recent(limit?: number): Promise<DaySummary[]>;
+  lastSync(): Promise<SyncLog | null>;
+}
+
+/**
+ * One row per day with the DaySummary as JSON. Days are small and the app
+ * reads them whole, so a column per metric would buy nothing yet.
+ */
+export class DayStore implements Days {
+  readonly db: SqlDb;
+
+  constructor(db: SqlDb) {
+    this.db = db;
+  }
+
+  async init(): Promise<void> {
+    await this.db.execAsync(SCHEMA);
+  }
+
+  /**
+   * Saves a sync of `day`. What the new reading lacks (a command that timed
+   * out, say) keeps the value from an earlier sync of the same day.
+   */
+  async save(day: DaySummary, log: SyncLog): Promise<DaySummary> {
+    const merged = keepEarlier(day, await this.get(day.date));
+    await this.db.runAsync(
+      `INSERT INTO days (date, summary, synced_at) VALUES (?, ?, ?)
+       ON CONFLICT(date) DO UPDATE SET summary = excluded.summary, synced_at = excluded.synced_at`,
+      [merged.date, JSON.stringify(merged), log.at],
+    );
+    await this.db.runAsync(
+      "INSERT OR REPLACE INTO syncs (at, date, battery_percent, missing) VALUES (?, ?, ?, ?)",
+      [log.at, log.date, log.batteryPercent, JSON.stringify(log.missing)],
+    );
+    return merged;
+  }
+
+  async get(date: string): Promise<DaySummary | null> {
+    const row = await this.db.getFirstAsync<{ summary: string }>(
+      "SELECT summary FROM days WHERE date = ?",
+      [date],
+    );
+    return row ? (JSON.parse(row.summary) as DaySummary) : null;
+  }
+
+  /** Most recent first. */
+  async recent(limit = 30): Promise<DaySummary[]> {
+    const rows = await this.db.getAllAsync<{ summary: string }>(
+      "SELECT summary FROM days ORDER BY date DESC LIMIT ?",
+      [limit],
+    );
+    return rows.map((r) => JSON.parse(r.summary) as DaySummary);
+  }
+
+  async lastSync(): Promise<SyncLog | null> {
+    const row = await this.db.getFirstAsync<{
+      at: string;
+      date: string;
+      battery_percent: number | null;
+      missing: string;
+    }>("SELECT * FROM syncs ORDER BY at DESC LIMIT 1", []);
+    if (!row) return null;
+    return {
+      at: row.at,
+      date: row.date,
+      batteryPercent: row.battery_percent,
+      missing: JSON.parse(row.missing) as string[],
+    };
+  }
+}
+
+/** A later sync of the same day keeps what it did not read. */
+export function keepEarlier(
+  next: DaySummary,
+  prev: DaySummary | null,
+): DaySummary {
+  if (!prev) return next;
+  return {
+    date: next.date,
+    steps: next.steps ?? prev.steps,
+    distanceMeters: next.distanceMeters ?? prev.distanceMeters,
+    activeEnergyKcal: next.activeEnergyKcal ?? prev.activeEnergyKcal,
+    heartRate: next.heartRate ?? prev.heartRate,
+    sleep: next.sleep ?? prev.sleep,
+    workouts: next.workouts.length > 0 ? next.workouts : prev.workouts,
+  };
+}
