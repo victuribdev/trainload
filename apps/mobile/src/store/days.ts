@@ -42,7 +42,24 @@ export interface WorkoutDetail {
   readonly steps: number;
 }
 
-export type StoredDay = DaySummary & { readonly detail?: DayDetail };
+/**
+ * One sync's answers, as hex, keyed like `SyncResult.raw`. Kept on the day
+ * so the day can be built again when a decoder gets better: the watch hands
+ * some answers (a workout) over once only (confirmar).
+ */
+export interface RawSync {
+  readonly at: string;
+  /** The phone's local date at the sync. */
+  readonly date: string;
+  readonly utcOffsetMinutes: number;
+  readonly answers: Readonly<Record<string, string>>;
+}
+
+export type StoredDay = DaySummary & {
+  readonly detail?: DayDetail;
+  /** Watch answers behind the day, oldest first. Old rows don't have it. */
+  readonly raw?: readonly RawSync[];
+};
 
 export interface SyncLog {
   readonly at: string;
@@ -59,6 +76,8 @@ export interface SyncLog {
 export interface Days {
   init(): Promise<void>;
   save(day: StoredDay, log: SyncLog): Promise<StoredDay>;
+  /** Writes the days as they are, no merge, and the log if given. */
+  put(days: readonly StoredDay[], log?: SyncLog): Promise<void>;
   get(date: string): Promise<StoredDay | null>;
   recent(limit?: number): Promise<StoredDay[]>;
   lastSync(): Promise<SyncLog | null>;
@@ -95,6 +114,23 @@ export class DayStore implements Days {
       [log.at, log.date, log.batteryPercent, JSON.stringify(log.missing)],
     );
     return merged;
+  }
+
+  async put(days: readonly StoredDay[], log?: SyncLog): Promise<void> {
+    const at = log?.at ?? new Date().toISOString();
+    for (const day of days) {
+      await this.db.runAsync(
+        `INSERT INTO days (date, summary, synced_at) VALUES (?, ?, ?)
+         ON CONFLICT(date) DO UPDATE SET summary = excluded.summary, synced_at = excluded.synced_at`,
+        [day.date, JSON.stringify(day), at],
+      );
+    }
+    if (log) {
+      await this.db.runAsync(
+        "INSERT OR REPLACE INTO syncs (at, date, battery_percent, missing) VALUES (?, ?, ?, ?)",
+        [log.at, log.date, log.batteryPercent, JSON.stringify(log.missing)],
+      );
+    }
   }
 
   async get(date: string): Promise<StoredDay | null> {
@@ -169,8 +205,16 @@ function merge(next: StoredDay, prev: StoredDay | null): StoredDay {
     const v = next.detail?.[key] ?? prev.detail?.[key];
     if (v) Object.assign(detail, { [key]: v });
   }
-  const workouts = { ...prev.detail?.workouts, ...next.detail?.workouts };
-  if (Object.keys(workouts).length > 0) Object.assign(detail, { workouts });
+  const extra = { ...prev.detail?.workouts, ...next.detail?.workouts };
+  if (Object.keys(extra).length > 0) Object.assign(detail, { workouts: extra });
+  // By start time: a sync that sees only the latest workout keeps the
+  // earlier ones, and a rebuilt workout replaces its old copy.
+  const byStart = new Map(prev.workouts.map((w) => [w.start, w]));
+  for (const w of next.workouts) byStart.set(w.start, w);
+  const workouts = [...byStart.values()].sort((a, b) =>
+    a.start.localeCompare(b.start),
+  );
+  const raw = next.raw ?? prev.raw;
   return {
     date: next.date,
     steps: next.steps ?? prev.steps,
@@ -178,7 +222,8 @@ function merge(next: StoredDay, prev: StoredDay | null): StoredDay {
     activeEnergyKcal: next.activeEnergyKcal ?? prev.activeEnergyKcal,
     heartRate: next.heartRate ?? prev.heartRate,
     sleep: next.sleep ?? prev.sleep,
-    workouts: next.workouts.length > 0 ? next.workouts : prev.workouts,
+    workouts,
     ...(Object.keys(detail).length > 0 ? { detail } : {}),
+    ...(raw ? { raw } : {}),
   };
 }

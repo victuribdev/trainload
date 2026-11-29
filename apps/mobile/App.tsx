@@ -21,6 +21,7 @@ import {
   View,
 } from "react-native";
 import type { Days, StoredDay, SyncLog } from "./src/store/days.ts";
+import { changed, importText, rebuild, withSync } from "./src/store/history.ts";
 import { openDays } from "./src/store/open";
 import {
   Backdrop,
@@ -66,6 +67,8 @@ export default function App() {
   const [workoutKey, setWorkoutKey] = useState<string | null>(null);
   /** Export text shown in a box when neither share nor copy works. */
   const [shown, setShown] = useState<string | null>(null);
+  /** Text pasted to import, null when the import sheet is closed. */
+  const [pasted, setPasted] = useState<string | null>(null);
   const { width } = useWindowDimensions();
 
   const reload = useCallback(async (s: Days) => {
@@ -78,6 +81,20 @@ export default function App() {
       const s = await openDays();
       await s.init();
       store.current = s;
+      // Build the days again from the kept answers, so a better decoder
+      // fixes old days too. The last sync's answers predate the raw list.
+      const all = await s.recent(10_000);
+      const log = await s.lastSync();
+      const next = log?.raw
+        ? withSync(all, {
+            at: log.at,
+            date: log.date,
+            utcOffsetMinutes: localDay().utcOffsetMinutes,
+            answers: log.raw,
+          })
+        : rebuild(all);
+      const diff = changed(all, next);
+      if (diff.length > 0) await s.put(diff);
       await reload(s);
     })().catch((e: unknown) => setStatus(String(e)));
   }, [reload]);
@@ -111,8 +128,14 @@ export default function App() {
         missing: [...r.missing, ...r.unreadable],
         raw: r.raw,
       };
-      for (const night of r.nights) await s.save(night, log);
-      await s.save(r.day, log);
+      const all = await s.recent(10_000);
+      const next = withSync(all, {
+        at: log.at,
+        date: today.date,
+        utcOffsetMinutes: today.utcOffsetMinutes,
+        answers: r.raw,
+      });
+      await s.put(changed(all, next), log);
       await reload(s);
       setDate(today.date);
       setStatus(
@@ -158,6 +181,21 @@ export default function App() {
       setShown(text);
     }
   }, [days, last]);
+
+  const doImport = useCallback(async () => {
+    const s = store.current;
+    if (!s || pasted === null) return;
+    try {
+      const all = await s.recent(10_000);
+      const r = importText(all, pasted, localDay().utcOffsetMinutes);
+      await s.put(changed(all, r.days));
+      await reload(s);
+      setPasted(null);
+      setStatus(`Imported ${r.syncs} sync${r.syncs === 1 ? "" : "s"}.`);
+    } catch (e) {
+      setStatus(e instanceof Error ? e.message : String(e));
+    }
+  }, [pasted, reload]);
 
   // Today first, then every stored day, newest first.
   const today = localDay().date;
@@ -207,6 +245,7 @@ export default function App() {
               date={date}
               open={setScreen}
               send={send}
+              importData={() => setPasted("")}
               openWorkout={setWorkoutKey}
             />
           ) : (
@@ -251,6 +290,32 @@ export default function App() {
             </Pressable>
           </View>
         ) : null}
+        {pasted !== null ? (
+          <View style={styles.sheet}>
+            <Text style={styles.cardTitle}>PASTE THE TEXT FROM SEND DATA</Text>
+            <TextInput
+              style={styles.sheetText}
+              value={pasted}
+              onChangeText={setPasted}
+              multiline
+              autoCorrect={false}
+              autoCapitalize="none"
+              placeholder="Paste here"
+              placeholderTextColor={colors.faint}
+            />
+            <View style={styles.sheetButtons}>
+              <Pressable
+                onPress={() => setPasted(null)}
+                style={styles.sheetClose}
+              >
+                <Text style={styles.sendDataText}>CANCEL</Text>
+              </Pressable>
+              <Pressable onPress={doImport} style={styles.sheetClose}>
+                <Text style={styles.sendDataText}>IMPORT</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
       </SafeAreaView>
     </View>
   );
@@ -264,6 +329,7 @@ function TodayScreen(props: {
   date: string;
   open: (s: Screen) => void;
   send: () => void;
+  importData: () => void;
   openWorkout: (key: string) => void;
 }) {
   const { v, last } = props;
@@ -340,9 +406,14 @@ function TodayScreen(props: {
             {last ? `SYNCED ${syncedAt(last.at)}` : "NOT SYNCED YET"}
             {v.distance ? `  ·  ${v.distance.toUpperCase()} TODAY` : ""}
           </Text>
-          <Pressable onPress={props.send} hitSlop={8} style={styles.sendData}>
-            <Text style={styles.sendDataText}>SEND DATA ›</Text>
-          </Pressable>
+          <View style={styles.dataLinks}>
+            <Pressable onPress={props.send} hitSlop={8}>
+              <Text style={styles.sendDataText}>SEND DATA ›</Text>
+            </Pressable>
+            <Pressable onPress={props.importData} hitSlop={8}>
+              <Text style={styles.sendDataText}>IMPORT ›</Text>
+            </Pressable>
+          </View>
         </View>
         <Text style={styles.tileValue}>
           {last?.batteryPercent != null ? `${last.batteryPercent}%` : "–"}
@@ -885,7 +956,8 @@ const styles = StyleSheet.create({
   legend: { flexDirection: "row", gap: 16, flexWrap: "wrap" },
   legendText: { color: colors.muted, fontSize: 12 },
   empty: { color: colors.muted, fontSize: 14, lineHeight: 20 },
-  sendData: { marginTop: 8 },
+  dataLinks: { flexDirection: "row", gap: 20, marginTop: 8 },
+  sheetButtons: { flexDirection: "row", justifyContent: "space-around" },
   watchTile: {
     flexDirection: "row",
     justifyContent: "space-between",

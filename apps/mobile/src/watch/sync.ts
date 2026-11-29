@@ -123,19 +123,40 @@ export async function syncToday(
     stop();
   }
 
+  const raw: Record<string, string> = {};
+  for (const [key, data] of answers) raw[key] = hex(data);
+  return { ...dayFromRaw(raw, { date, utcOffsetMinutes }), raw, missing };
+}
+
+/** What a set of watch answers says, without the watch. */
+export type RawReading = Omit<SyncResult, "raw" | "missing">;
+
+/**
+ * Builds the day from the watch's answers (hex, keyed as in `raw`). The
+ * sync, the import and the rebuild of stored days all go through here, so
+ * a better decoder fixes the history too.
+ */
+export function dayFromRaw(
+  raw: Readonly<Record<string, string>>,
+  { date, utcOffsetMinutes }: Pick<SyncOptions, "date" | "utcOffsetMinutes">,
+): RawReading {
   // Decode each answer on its own: a layout that is still (confirmar),
   // like sleep, must not throw away the steps.
   const unreadable: Command[] = [];
+  const bytes = (key: string) => {
+    const h = raw[key];
+    return h === undefined ? undefined : fromHex(h);
+  };
   const read = <T>(command: Command, decode: (d: Uint8Array) => T) => {
-    const data = answers.get(command);
-    if (!data) return undefined;
     try {
-      return decode(data);
+      const data = bytes(command);
+      return data ? decode(data) : undefined;
     } catch {
       unreadable.push(command);
       return undefined;
     }
   };
+
   const stepsByHour = read("stepsByHour", decodeStepsByHour);
   const heartRate = read("heartRateDay", decodeHalfHourly);
   const sleep = read("sleep", decodeSleep);
@@ -173,16 +194,14 @@ export async function syncToday(
         }
       : {}),
   };
-  const raw: Record<string, string> = {};
-  for (const [key, data] of answers) raw[key] = hex(data);
 
   // Earlier nights, filed under the day they ended. Only the last week:
   // with a wrong watch clock they would land on far-off dates.
   const nights: StoredDay[] = [];
   for (const n of EARLIER_NIGHTS) {
-    const data = answers.get(`sleep-${n}`);
     let night: ReturnType<typeof decodeSleep> = null;
     try {
+      const data = bytes(`sleep-${n}`);
       night = data ? decodeSleep(data) : null;
     } catch {
       continue;
@@ -204,13 +223,20 @@ export async function syncToday(
   return {
     watchClockDate,
     nights,
-    raw,
     day: Object.keys(detail).length > 0 ? { ...day, detail } : day,
     batteryPercent: battery?.percent ?? null,
     lastHeartRate: snapshot?.heartRate ?? null,
-    missing,
     unreadable,
   };
+}
+
+function fromHex(h: string): Uint8Array {
+  const parts = h.trim() ? h.trim().split(/\s+/) : [];
+  return Uint8Array.from(parts, (x) => {
+    const n = Number.parseInt(x, 16);
+    if (!/^[0-9a-f]{1,2}$/i.test(x)) throw new Error(`Not hex: ${x}`);
+    return n;
+  });
 }
 
 function hex(b: Uint8Array): string {

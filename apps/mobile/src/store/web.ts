@@ -37,6 +37,13 @@ export class WebDayStore implements Days {
     return merged;
   }
 
+  async put(days: readonly StoredDay[], log?: SyncLog): Promise<void> {
+    const all = this.#all();
+    for (const day of days) all[day.date] = day;
+    this.kv.setItem(DAYS, JSON.stringify(all));
+    if (log) this.kv.setItem(LAST_SYNC, JSON.stringify(log));
+  }
+
   async get(date: string): Promise<StoredDay | null> {
     return this.#all()[date] ?? null;
   }

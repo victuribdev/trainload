@@ -13,6 +13,7 @@
 - `@trainload/ble-watch`: sleep totals are summed from the night's segments, as the vendor SDK does; the header totals did not fit the night on a real watch.
 - `@trainload/ble-watch`: distance in metres for the day and for each workout; sport code 5 is a walk.
 - `apps/mobile`: workout page with heart rate per minute, average, highest and lowest, distance, steps and energy. Blood oxygen tile, distance today, and the last heart rate instead of "now".
+- `apps/mobile`: each day keeps the watch's raw answers and is built again from them on start, so a better decoder fixes old days. The watch seems to hand a workout over once (confirmar): an empty answer no longer hides it, and two workouts on a day are both kept. Import reads the text from Send data back in.
 
 ## 0.1.0
 
