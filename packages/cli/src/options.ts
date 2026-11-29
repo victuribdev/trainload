@@ -9,6 +9,10 @@ export interface Values {
   days?: string | undefined;
   gyro?: string | undefined;
   units?: string | undefined;
+  date?: string | undefined;
+  health?: string | undefined;
+  watch?: string | undefined;
+  "utc-offset"?: string | undefined;
   from?: string | undefined;
   to?: string | undefined;
   out?: string | undefined;

@@ -48,6 +48,7 @@
   },
   "dependencies": {
     "@trainload/apple-health": "workspace:*",
+    "@trainload/ble-watch": "workspace:*",
     "@trainload/core": "workspace:*",
     "@trainload/fit": "workspace:*",
     "@trainload/hr": "workspace:*",

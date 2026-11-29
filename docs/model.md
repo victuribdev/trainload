@@ -81,3 +81,11 @@ Decoders for a cheap smartwatch sold as K22 / "Watch 9" (NJJ protocol, character
 - Distance is kept raw: its unit is unknown. In the day summary it stays empty.
 - Sleep "light" is stored as `core` (Apple's name for it).
 - Tests use made-up frames only.
+
+## One day from several sources
+
+`trainload day` puts the phone export and a watch capture side by side. `mergeDays` uses the same rule as the export: per metric, the source with the largest value, never a sum, with every source kept in `bySource`. Real sleep beats "in bed"; for heart rate, the source with more readings wins. Workouts from all sources are listed.
+
+- The watch capture is plain text with one notification per line as hex bytes, like a BLE log. Requests and bad checksums are skipped.
+- Steps and heart rate from the watch carry no date, so the capture must be from the day asked for.
+- The watch's hourly kcal may be total rather than active energy (unconfirmed), so it can come out above the phone's.

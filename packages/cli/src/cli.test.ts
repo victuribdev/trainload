@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CONTROL, encodeFrame } from "@trainload/ble-watch";
 import { writeFitRide } from "@trainload/fit";
 import { type Samples, syntheticSkate, syntheticWalk } from "@trainload/motion";
 import { afterAll, describe, expect, it } from "vitest";
@@ -232,5 +233,44 @@ describe("trainload CLI", () => {
     const bad = capture();
     expect(await run(["health", xml, "--from", "28/11"], bad.io)).toBe(1);
     expect(bad.err[0]).toContain("--from must be a date");
+  });
+
+  it("joins the phone export and a watch capture for one day", async () => {
+    const xml = fileURLToPath(
+      new URL("../../apple-health/fixtures/export.xml", import.meta.url),
+    );
+    // made-up watch answers: 1,500 steps at 07h, heart rate 60 at 07:00
+    const steps = new Array(96).fill(0);
+    steps.splice(7 * 4, 4, 0xdc, 0x05, 0x64, 0x00);
+    const hr = new Array(48).fill(0);
+    hr[14] = 60;
+    const hex = (cmd: number, data: number[]) =>
+      [...encodeFrame(cmd, CONTROL.event, data)]
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join(" ");
+    const watchFile = join(dir, "watch.txt");
+    await writeFile(
+      watchFile,
+      [`<- ${hex(0x4a, steps)}`, `<- ${hex(0x5f, hr)}`].join("\n"),
+    );
+
+    const text = capture();
+    const args = ["day", "--date", "2026-01-10", "--health", xml];
+    expect(
+      await run([...args, "--watch", watchFile, "--utc-offset=-180"], text.io),
+    ).toBe(0);
+    const out = text.out.join("\n");
+    expect(out).toContain(
+      "Steps      1,500 · K22 (also Phone 1,000, Watch·App 1,200)",
+    );
+    expect(out).toContain("Heart rate avg 80 bpm (60–100), 3 readings · Strap");
+    expect(out).toContain("06:00 Running 30:00 · Phone");
+
+    const json = capture();
+    await run([...args, "--json"], json.io);
+    expect(JSON.parse(json.out.join("\n")).steps.source).toBe("Watch·App");
+
+    const none = capture();
+    expect(await run(["day"], none.io)).toBe(1);
   });
 });

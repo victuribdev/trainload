@@ -38,6 +38,9 @@ importers:
       '@trainload/apple-health':
         specifier: workspace:*
         version: link:../apple-health
+      '@trainload/ble-watch':
+        specifier: workspace:*
+        version: link:../ble-watch
       '@trainload/core':
         specifier: workspace:*
         version: link:../core

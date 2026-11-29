@@ -24,6 +24,7 @@ npx trainload analyze tennis.fit --rest-hr 50 --max-hr 190 --sex male
 npx trainload load ./activities --cp 285 --rest-hr 50 --max-hr 190 --sex male
 npx trainload motion skate Accelerometer.csv --gyro Gyroscope.csv
 npx trainload health export.xml --from 2026-11-01 --to 2026-11-30
+npx trainload day --health export.xml --watch watch-capture.txt
 ```
 
 ## MCP

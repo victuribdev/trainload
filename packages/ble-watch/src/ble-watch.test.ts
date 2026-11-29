@@ -14,6 +14,8 @@ import {
   decodeWorkout,
   encodeFrame,
   FrameAssembler,
+  parseCapture,
+  readingFromFrames,
   readRequest,
   wallClock,
   watchDay,
@@ -294,5 +296,40 @@ describe("watchDay", () => {
     expect(() =>
       watchDay({ date: "2026-01-12" }, { utcOffsetMinutes: 9999 }),
     ).toThrow(/OffsetMinutes out of range/);
+  });
+});
+
+describe("parseCapture", () => {
+  const hex = (b: Uint8Array) =>
+    [...b].map((x) => x.toString(16).padStart(2, "0")).join(" ");
+  const steps = new Array(96).fill(0);
+  steps.splice(5 * 4, 4, ...u16(800), ...u16(300));
+  const stepsFrame = answer(0x4a, steps);
+  const hr = new Array(48).fill(0);
+  hr[12] = 64;
+
+  it("reads answers from a log, joining split notifications", () => {
+    const log = [
+      `-> ${hex(readRequest("stepsByHour"))}  (steps)`,
+      `<- ${hex(stepsFrame.slice(0, 30))}`,
+      `<- ${hex(stepsFrame.slice(30))}`,
+      "steps: ok at 06:50",
+      `<- ${hex(answer(0x5f, hr)).replaceAll(" ", "")}`,
+      `<- ${hex(answer(0x4f, [0]))}`,
+    ].join("\n");
+    const frames = parseCapture(log);
+    expect(frames.map((f) => f.cmd)).toEqual([0x4a, 0x5f, 0x4f]);
+
+    const r = readingFromFrames(frames, "2026-01-11");
+    expect(r.stepsByHour?.[5]).toEqual({ hour: 5, steps: 800, kcal: 30 });
+    expect(r.heartRate?.[12]).toBe(64);
+    expect(r.sleep).toBeNull();
+    expect(r.workout).toBeUndefined();
+  });
+
+  it("drops frames with a bad checksum", () => {
+    const bad = stepsFrame.slice();
+    bad[bad.length - 1] = (bad.at(-1) ?? 0) ^ 1;
+    expect(parseCapture(hex(bad))).toEqual([]);
   });
 });
