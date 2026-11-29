@@ -254,3 +254,18 @@ describe("localDay", () => {
     );
   });
 });
+
+describe("web picker", () => {
+  it("asks for the watch first, then for anything", async () => {
+    const { pickerOptions } = await import("./watch/ble.web.ts");
+    expect(pickerOptions(false)).toEqual({
+      filters: [
+        { manufacturerData: [{ companyIdentifier: 0xbcbc }] },
+        { services: [0x01ff] },
+        { namePrefix: "Watch" },
+      ],
+      optionalServices: ["000001ff-3c17-d293-8e48-14fe2e4da212"],
+    });
+    expect(pickerOptions(true)).toMatchObject({ acceptAllDevices: true });
+  });
+});

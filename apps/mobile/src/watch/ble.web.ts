@@ -28,18 +28,44 @@ interface Device {
     disconnect(): void;
   };
 }
+interface Filter {
+  namePrefix?: string;
+  services?: number[];
+  manufacturerData?: { companyIdentifier: number }[];
+}
+type RequestOptions =
+  | { acceptAllDevices: true; optionalServices: string[] }
+  | { filters: Filter[]; optionalServices: string[] };
 interface Bluetooth {
-  requestDevice(options: {
-    acceptAllDevices: boolean;
-    optionalServices: string[];
-  }): Promise<Device>;
+  requestDevice(options: RequestOptions): Promise<Device>;
+}
+
+/**
+ * What the K22 advertises: manufacturer data from company 0xBCBC, service
+ * data 01ff and the name "Watch 9". Any one is enough. iOS hides the
+ * address, so without a filter the picker shows only codes.
+ */
+const WATCH_FILTERS: Filter[] = [
+  { manufacturerData: [{ companyIdentifier: 0xbcbc }] },
+  { services: [0x01ff] },
+  { namePrefix: "Watch" },
+];
+
+/** Set when the filtered picker found nothing: the next tap lists everything. */
+let listAll = false;
+
+/** Asks for the watch, or for any device after a filtered miss. */
+export function pickerOptions(all: boolean): RequestOptions {
+  return all
+    ? { acceptAllDevices: true, optionalServices: [NJJ_SERVICE] }
+    : { filters: WATCH_FILTERS, optionalServices: [NJJ_SERVICE] };
 }
 
 /**
  * Must run straight from a tap: browsers only open the device picker on a
- * user gesture. The picker lists everything nearby; pick "Watch 9". It
- * does not filter on the NJJ service because the watch may not advertise
- * it (confirmar).
+ * user gesture. The picker shows only devices that look like the watch.
+ * If none does (or the browser rejects the filters), the next tap shows
+ * every device nearby.
  */
 export async function connectWatch(): Promise<ConnectedWatch> {
   const bluetooth = (navigator as { bluetooth?: Bluetooth }).bluetooth;
@@ -48,13 +74,20 @@ export async function connectWatch(): Promise<ConnectedWatch> {
       "This browser has no Web Bluetooth. On iPhone, open it in Bluefy.",
     );
   }
-  const device = await step(
-    "picker",
-    bluetooth.requestDevice({
-      acceptAllDevices: true,
-      optionalServices: [NJJ_SERVICE],
-    }),
-  );
+  let device: Device;
+  try {
+    device = await step(
+      "picker",
+      bluetooth.requestDevice(pickerOptions(listAll)),
+    );
+  } catch (e) {
+    if (listAll) throw e;
+    listAll = true;
+    throw new Error(
+      "The watch did not show up. Tap sync again to list every device nearby.",
+    );
+  }
+  listAll = false;
   const gatt = device.gatt;
   if (!gatt) throw new Error("connect: the device has no GATT server.");
   let notify: Characteristic;
