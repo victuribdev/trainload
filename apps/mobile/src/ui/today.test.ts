@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keepEarlier, type StoredDay } from "../store/days.ts";
+import { keepEarlier, onTime, type StoredDay } from "../store/days.ts";
 import { exportText } from "./export.ts";
 import { band, todayView } from "./today.ts";
 
@@ -152,5 +152,16 @@ describe("exportText", () => {
     expect(back.app).toBe("trainload");
     expect(back.lastSync.raw.battery).toBe("40 34 0d 00 00");
     expect(back.days[0].steps.value).toBe(12345);
+  });
+});
+
+describe("onTime", () => {
+  it("drops a night and a workout stamped by a wrong watch clock", () => {
+    const off: StoredDay = { ...full, date: "2026-11-29" };
+    expect(onTime(off).sleep).toBeNull();
+    expect(onTime(off).workouts).toEqual([]);
+    expect(onTime(full)).toBe(full);
+    // and an earlier bad night does not come back on the next sync
+    expect(keepEarlier({ ...empty, date: "2026-11-29" }, off).sleep).toBeNull();
   });
 });

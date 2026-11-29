@@ -109,6 +109,14 @@ function memoryDb(): SqlDb {
 const opts = { date: DATE, utcOffsetMinutes: -180, timeoutMs: 50 };
 
 describe("syncToday", () => {
+  it("says when the watch's clock is off", async () => {
+    const r = await syncToday(fakeWatch().link, {
+      ...opts,
+      date: "2026-11-29",
+    });
+    expect(r.watchClockDate).toBe("2026-01-11");
+  });
+
   it("sends only the read requests, in order", async () => {
     const w = fakeWatch();
     await syncToday(w.link, opts);
@@ -154,6 +162,7 @@ describe("syncToday", () => {
     expect(r.batteryPercent).toBeNull();
     expect(r.day.steps?.value).toBe(2000);
     expect(r.raw.heartRateDay).toBeUndefined();
+    expect(r.watchClockDate).toBeNull();
     expect(r.raw.stepsByHour?.split(" ")).toHaveLength(96);
   });
 });

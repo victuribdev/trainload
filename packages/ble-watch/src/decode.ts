@@ -52,24 +52,57 @@ export interface WatchSleep {
   /** Local wall-clock time, "YYYY-MM-DDTHH:MM:SS" (no offset). */
   readonly start: string | null;
   readonly end: string | null;
-  /** Bytes after the totals: the night's segments, format unknown. */
+  /** The night in order: (stage, minutes) pairs after the 20-byte header. */
   readonly segments: Uint8Array;
+  /** True when the totals come from the segments, false from the header. */
+  readonly fromSegments: boolean;
 }
+
+const STAGE = { awake: 0, light: 1, deep: 2 } as const;
 
 /**
  * 0x4f for one day (request param 0 = today, 1–6 = days ago). A 1-byte
- * answer means no sleep recorded. Layout unconfirmed: no night read yet.
+ * answer means no sleep recorded.
+ *
+ * Bytes 0–11 hold awake/light/deep totals, but the first real night
+ * (29/11) gave 600 minutes in a 3 h window, and the vendor SDK
+ * (NjjAnalysisData.parserSleepData) ignores them too. Like the SDK, the
+ * totals are summed from the segments: pairs of stage (0 awake, 1 light,
+ * 2 deep) and minutes, skipping awake before the first sleep and stopping
+ * at the end time. Without segments, the header totals are kept.
  */
 export function decodeSleep(data: Uint8Array): WatchSleep | null {
   if (data.length <= 1) return null;
   need(data, 20, "sleep");
+  const startRaw = u32(data, 12);
+  const endRaw = u32(data, 16);
+  const segments = data.slice(20);
+  const totals = { awake: 0, light: 0, deep: 0 };
+  const window = endRaw > startRaw ? (endRaw - startRaw) / 60 : Infinity;
+  let elapsed = 0;
+  let slept = false;
+  let known = false;
+  for (let i = 0; i + 1 < segments.length; i += 2) {
+    const stage = u8(segments, i);
+    const minutes = u8(segments, i + 1);
+    if (stage === STAGE.awake && !slept) continue;
+    if (stage === STAGE.awake) totals.awake += minutes;
+    else if (stage === STAGE.light) totals.light += minutes;
+    else if (stage === STAGE.deep) totals.deep += minutes;
+    else continue;
+    known = true;
+    if (stage !== STAGE.awake) slept = true;
+    elapsed += minutes;
+    if (elapsed >= window) break;
+  }
   return {
-    awakeMinutes: u32(data, 0),
-    lightMinutes: u32(data, 4),
-    deepMinutes: u32(data, 8),
-    start: wallClock(u32(data, 12)),
-    end: wallClock(u32(data, 16)),
-    segments: data.slice(20),
+    awakeMinutes: known ? totals.awake : u32(data, 0),
+    lightMinutes: known ? totals.light : u32(data, 4),
+    deepMinutes: known ? totals.deep : u32(data, 8),
+    start: wallClock(startRaw),
+    end: wallClock(endRaw),
+    segments,
+    fromSegments: known,
   };
 }
 

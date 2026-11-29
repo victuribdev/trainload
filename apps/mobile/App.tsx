@@ -117,6 +117,9 @@ export default function App() {
           r.unreadable.length
             ? `Could not read: ${r.unreadable.join(", ")}`
             : "",
+          r.watchClockDate
+            ? `The watch's clock says ${r.watchClockDate}. Sleep and workouts were not saved until its time is set.`
+            : "",
         ]
           .filter(Boolean)
           .join("\n") || "Synced.",

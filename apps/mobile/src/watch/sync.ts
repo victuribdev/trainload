@@ -56,6 +56,12 @@ export interface SyncResult {
   readonly missing: readonly Command[];
   /** Commands that answered with data the decoder could not read. */
   readonly unreadable: readonly Command[];
+  /**
+   * The watch's own date when it is more than 2 days from the phone's,
+   * read from the sleep or workout times. Null when it looks right or
+   * nothing carries a date.
+   */
+  readonly watchClockDate: string | null;
   /** Data part of each answer, as hex, to check the decoders against. */
   readonly raw: Readonly<Partial<Record<Command, string>>>;
 }
@@ -140,7 +146,15 @@ export async function syncToday(
     if (data) raw[command] = hex(data);
   }
 
+  const stamped = sleep?.end ?? workout?.start ?? null;
+  const watchClockDate =
+    stamped &&
+    Math.abs(Date.parse(stamped.slice(0, 10)) - Date.parse(date)) / 864e5 > 2
+      ? stamped.slice(0, 10)
+      : null;
+
   return {
+    watchClockDate,
     raw,
     day: stepsByHour || heartRate ? { ...day, detail } : day,
     batteryPercent: battery?.percent ?? null,

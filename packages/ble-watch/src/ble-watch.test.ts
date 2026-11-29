@@ -149,8 +149,30 @@ describe("decoders", () => {
       start: "2026-01-10T23:10:00",
       end: "2026-01-11T06:40:00",
       segments: Uint8Array.from([9, 9]),
+      fromSegments: false,
     });
     expect(decodeSleep(Uint8Array.from([0]))).toBeNull();
+  });
+
+  it("sums sleep from the segments, not the header", () => {
+    // Made up, shaped like the first real night: header totals that can't
+    // fit the window (600 min in 178), then the segments.
+    const data = [
+      ...u32(437),
+      ...u32(163),
+      ...u32(0),
+      ...u32(clock("2026-01-11T05:02:00")),
+      ...u32(clock("2026-01-11T08:00:00")),
+      ...[0, 10], // awake before falling asleep: skipped
+      ...[1, 60, 2, 30, 1, 50, 0, 10, 1, 28],
+      ...[1, 99], // past the end time: dropped
+    ];
+    expect(decodeSleep(dataOf(answer(0x4f, data)))).toMatchObject({
+      awakeMinutes: 10,
+      lightMinutes: 138,
+      deepMinutes: 30,
+      fromSegments: true,
+    });
   });
 
   it("workout with heart rate per minute", () => {
@@ -259,6 +281,7 @@ describe("watchDay", () => {
           start: "2026-01-10T23:10:00",
           end: "2026-01-11T06:40:00",
           segments: new Uint8Array(),
+          fromSegments: false,
         },
         workout: null,
       },

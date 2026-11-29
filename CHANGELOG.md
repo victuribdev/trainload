@@ -10,6 +10,7 @@
 - CLI: `day` joins the phone export and a watch capture for one day.
 - `apps/mobile` (experimental): Expo app that syncs today from the K22 watch over BLE, read-only, and keeps each day. Runs as a web page (Web Bluetooth, published on GitHub Pages) for Bluefy on the iPhone. Home screen with sleep, steps and heart rate rings, day summary, tiles, the watch workout and charts; Sleep and Activity pages with a row per number; a date pill over the stored days.
 - `@trainload/ble-watch`: `FrameAssembler` no longer drops a frame when a notification inside it starts with the byte BC.
+- `@trainload/ble-watch`: sleep totals are summed from the night's segments, as the vendor SDK does; the header totals did not fit the night on a real watch.
 
 ## 0.1.0
 

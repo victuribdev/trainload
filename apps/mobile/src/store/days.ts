@@ -123,6 +123,33 @@ export function keepEarlier(
   next: StoredDay,
   prev: StoredDay | null,
 ): StoredDay {
+  return onTime(merge(onTime(next), prev ? onTime(prev) : null));
+}
+
+/** Days between two "YYYY-MM-DD…" dates, ignoring the time. */
+function daysApart(a: string, b: string): number {
+  return (
+    Math.abs(Date.parse(a.slice(0, 10)) - Date.parse(b.slice(0, 10))) / 864e5
+  );
+}
+
+/**
+ * Drops a night or workout dated more than 2 days from the day it is filed
+ * under. The watch stamps them with its own clock, which resets when the
+ * battery runs out (29/11 it said 10 Jan 2024).
+ */
+export function onTime(day: StoredDay): StoredDay {
+  const sleep =
+    day.sleep && daysApart(day.sleep.end, day.date) <= 2 ? day.sleep : null;
+  const workouts = day.workouts.filter(
+    (w) => daysApart(w.start, day.date) <= 2,
+  );
+  return sleep === day.sleep && workouts.length === day.workouts.length
+    ? day
+    : { ...day, sleep, workouts };
+}
+
+function merge(next: StoredDay, prev: StoredDay | null): StoredDay {
   if (!prev) return next;
   const stepsByHour = next.detail?.stepsByHour ?? prev.detail?.stepsByHour;
   const heartRate = next.detail?.heartRate ?? prev.detail?.heartRate;
