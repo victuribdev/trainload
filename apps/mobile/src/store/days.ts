@@ -38,6 +38,8 @@ export interface SyncLog {
   readonly date: string;
   readonly batteryPercent: number | null;
   readonly missing: readonly string[];
+  /** Latest heart rate from 0x69. Kept by the web store only. */
+  readonly heartRateNow?: number | null;
   /** Hex of each answer. Kept by the web store only, for "Send data". */
   readonly raw?: Readonly<Record<string, string>>;
 }

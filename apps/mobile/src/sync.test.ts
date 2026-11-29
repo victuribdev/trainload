@@ -11,13 +11,7 @@ import { describe, expect, it } from "vitest";
 import { DayStore, type Days, type SqlDb } from "./store/days.ts";
 import { WebDayStore } from "./store/web.ts";
 import { isK22 } from "./watch/match.ts";
-import {
-  localDay,
-  SYNC_READS,
-  step,
-  syncToday,
-  type WatchLink,
-} from "./watch/sync.ts";
+import { localDay, step, syncToday, type WatchLink } from "./watch/sync.ts";
 
 // Every frame here is made up in the test. None comes from a real watch.
 
@@ -109,6 +103,20 @@ function memoryDb(): SqlDb {
 const opts = { date: DATE, utcOffsetMinutes: -180, timeoutMs: 50 };
 
 describe("syncToday", () => {
+  it("files earlier nights under the day they ended", async () => {
+    // The fake answers every sleep read with the night ending 2026-01-11.
+    const r = await syncToday(fakeWatch().link, {
+      ...opts,
+      date: "2026-01-13",
+    });
+    expect(r.nights.map((d) => d.date)).toEqual(Array(6).fill("2026-01-11"));
+    expect(r.nights[0]?.sleep?.asleepMinutes).toBe(390);
+    expect(r.raw["sleep-6"]).toBeDefined();
+    // the same night is today's on 2026-01-11, so not an earlier one
+    const same = await syncToday(fakeWatch().link, opts);
+    expect(same.nights).toEqual([]);
+  });
+
   it("says when the watch's clock is off", async () => {
     const r = await syncToday(fakeWatch().link, {
       ...opts,
@@ -121,11 +129,14 @@ describe("syncToday", () => {
     const w = fakeWatch();
     await syncToday(w.link, opts);
     const sent = w.written.map((b) => decodeFrame(b));
-    expect(sent.map((f) => f.ok && f.control)).toEqual(
-      SYNC_READS.map(() => CONTROL.read),
-    );
+    expect(sent.every((f) => f.ok && f.control === CONTROL.read)).toBe(true);
     expect(sent.map((f) => f.ok && f.cmd)).toEqual([
-      0x4a, 0x5f, 0x60, 0x4f, 0x50, 0x69, 0x48,
+      0x4a, 0x5f, 0x60, 0x4f, 0x50, 0x69, 0x48, 0x4f, 0x4f, 0x4f, 0x4f, 0x4f,
+      0x4f,
+    ]);
+    // the six extra sleep reads ask for nights 1 to 6
+    expect(sent.slice(7).map((f) => f.ok && f.data[0])).toEqual([
+      1, 2, 3, 4, 5, 6,
     ]);
     expect(w.listening()).toBe(false);
   });

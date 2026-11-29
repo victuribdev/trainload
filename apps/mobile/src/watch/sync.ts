@@ -8,7 +8,6 @@ import {
   decodeSleep,
   decodeStepsByHour,
   decodeWorkout,
-  type Frame,
   FrameAssembler,
   readRequest,
   type WatchReading,
@@ -38,6 +37,9 @@ export const SYNC_READS: readonly Command[] = [
   "battery",
 ];
 
+/** Sleep is the only read with a day: 1–6 = nights before today's. */
+export const EARLIER_NIGHTS = [1, 2, 3, 4, 5, 6] as const;
+
 export interface SyncOptions {
   /** Local date of the phone, "YYYY-MM-DD". 0x4a and 0x5f answer for "today". */
   readonly date: string;
@@ -62,8 +64,10 @@ export interface SyncResult {
    * nothing carries a date.
    */
   readonly watchClockDate: string | null;
+  /** Earlier nights (0x4f days 1–6), each filed under its wake-up date. */
+  readonly nights: readonly StoredDay[];
   /** Data part of each answer, as hex, to check the decoders against. */
-  readonly raw: Readonly<Partial<Record<Command, string>>>;
+  readonly raw: Readonly<Record<string, string>>;
 }
 
 export async function syncToday(
@@ -71,25 +75,37 @@ export async function syncToday(
   { date, utcOffsetMinutes, timeoutMs = 5000 }: SyncOptions,
 ): Promise<SyncResult> {
   let assembler = new FrameAssembler();
-  const frames: Frame[] = [];
-  let waiting: { cmd: number; done: () => void } | null = null;
+  // One answer per request, keyed "sleep" for today and "sleep-2" for two nights ago.
+  const answers = new Map<string, Uint8Array>();
+  let waiting: { cmd: number; key: string; done: () => void } | null = null;
 
   const stop = link.onNotify((chunk) => {
     for (const f of assembler.push(chunk)) {
       if (!f.ok || f.control === CONTROL.read) continue;
-      frames.push(f);
-      if (waiting?.cmd === f.cmd) waiting.done();
+      if (waiting?.cmd === f.cmd) {
+        answers.set(waiting.key, f.data);
+        waiting.done();
+      }
     }
   });
 
+  const requests = [
+    ...SYNC_READS.map((command) => ({ command, param: 0, key: command })),
+    ...EARLIER_NIGHTS.map((n) => ({
+      command: "sleep" as const,
+      param: n,
+      key: `sleep-${n}`,
+    })),
+  ];
   const missing: Command[] = [];
   try {
-    for (const command of SYNC_READS) {
+    for (const { command, param, key } of requests) {
       const cmd = COMMANDS[command];
       const answered = new Promise<boolean>((resolve) => {
         const timer = setTimeout(() => resolve(false), timeoutMs);
         waiting = {
           cmd,
+          key,
           done: () => {
             clearTimeout(timer);
             resolve(true);
@@ -98,8 +114,8 @@ export async function syncToday(
       });
       // Fresh per request: a tail lost from the last answer can't spoil this one.
       assembler = new FrameAssembler();
-      await link.write(readRequest(command, 0));
-      if (!(await answered)) missing.push(command);
+      await link.write(readRequest(command, param));
+      if (!(await answered) && param === 0) missing.push(command);
       waiting = null;
     }
   } finally {
@@ -110,7 +126,7 @@ export async function syncToday(
   // like sleep, must not throw away the steps.
   const unreadable: Command[] = [];
   const read = <T>(command: Command, decode: (d: Uint8Array) => T) => {
-    const data = frames.findLast((f) => f.cmd === COMMANDS[command])?.data;
+    const data = answers.get(command);
     if (!data) return undefined;
     try {
       return decode(data);
@@ -140,10 +156,25 @@ export async function syncToday(
   };
   const day = watchDay(reading, { utcOffsetMinutes });
 
-  const raw: Partial<Record<Command, string>> = {};
-  for (const command of SYNC_READS) {
-    const data = frames.findLast((f) => f.cmd === COMMANDS[command])?.data;
-    if (data) raw[command] = hex(data);
+  const raw: Record<string, string> = {};
+  for (const [key, data] of answers) raw[key] = hex(data);
+
+  // Earlier nights, filed under the day they ended. Only the last week:
+  // with a wrong watch clock they would land on far-off dates.
+  const nights: StoredDay[] = [];
+  for (const n of EARLIER_NIGHTS) {
+    const data = answers.get(`sleep-${n}`);
+    let night: ReturnType<typeof decodeSleep> = null;
+    try {
+      night = data ? decodeSleep(data) : null;
+    } catch {
+      continue;
+    }
+    if (!night?.end) continue;
+    const woke = night.end.slice(0, 10);
+    const ago = (Date.parse(date) - Date.parse(woke)) / 864e5;
+    if (ago < 1 || ago > 7) continue;
+    nights.push(watchDay({ date: woke, sleep: night }, { utcOffsetMinutes }));
   }
 
   const stamped = sleep?.end ?? workout?.start ?? null;
@@ -155,6 +186,7 @@ export async function syncToday(
 
   return {
     watchClockDate,
+    nights,
     raw,
     day: stepsByHour || heartRate ? { ...day, detail } : day,
     batteryPercent: battery?.percent ?? null,

@@ -102,13 +102,16 @@ export default function App() {
       setStatus("Reading…");
       const today = localDay();
       const r = await syncToday(watch.link, today);
-      await s.save(r.day, {
+      const log: SyncLog = {
         at: new Date().toISOString(),
         date: today.date,
         batteryPercent: r.batteryPercent,
+        heartRateNow: r.lastHeartRate,
         missing: [...r.missing, ...r.unreadable],
         raw: r.raw,
-      });
+      };
+      for (const night of r.nights) await s.save(night, log);
+      await s.save(r.day, log);
       await reload(s);
       setDate(today.date);
       setStatus(
@@ -193,6 +196,7 @@ export default function App() {
               inner={inner}
               pill={pill}
               last={last}
+              date={date}
               open={setScreen}
               send={send}
             />
@@ -239,6 +243,7 @@ function TodayScreen(props: {
   inner: number;
   pill: ReactNode;
   last: SyncLog | null;
+  date: string;
   open: (s: Screen) => void;
   send: () => void;
 }) {
@@ -295,7 +300,11 @@ function TodayScreen(props: {
           <Text style={[styles.tileValue, { color: colors.heart }]}>
             {v.heartRange ?? "–"}
           </Text>
-          <Text style={styles.tileSub}>BPM, LOW–HIGH</Text>
+          <Text style={styles.tileSub}>
+            {last?.heartRateNow && last.date === props.date
+              ? `BPM, LOW–HIGH · NOW ${last.heartRateNow}`
+              : "BPM, LOW–HIGH"}
+          </Text>
         </Pressable>
         <View style={styles.tile}>
           <TileHead label="WATCH" chevron={false} />
