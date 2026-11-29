@@ -19,7 +19,8 @@
           "bluetoothAlwaysPermission": "trainload reads steps, sleep and heart rate from your watch over Bluetooth."
         }
       ],
-      "expo-sqlite"
+      "expo-sqlite",
+      "expo-font"
     ],
     "web": {
       "output": "single",

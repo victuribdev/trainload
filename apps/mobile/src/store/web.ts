@@ -1,5 +1,9 @@
-import type { DaySummary } from "@trainload/core";
-import { type Days, keepEarlier, type SyncLog } from "./days.ts";
+import {
+  type Days,
+  keepEarlier,
+  type StoredDay,
+  type SyncLog,
+} from "./days.ts";
 
 /** The part of the browser's localStorage the store uses. */
 export interface KeyValue {
@@ -24,7 +28,7 @@ export class WebDayStore implements Days {
 
   async init(): Promise<void> {}
 
-  async save(day: DaySummary, log: SyncLog): Promise<DaySummary> {
+  async save(day: StoredDay, log: SyncLog): Promise<StoredDay> {
     const all = this.#all();
     const merged = keepEarlier(day, all[day.date] ?? null);
     all[day.date] = merged;
@@ -33,11 +37,11 @@ export class WebDayStore implements Days {
     return merged;
   }
 
-  async get(date: string): Promise<DaySummary | null> {
+  async get(date: string): Promise<StoredDay | null> {
     return this.#all()[date] ?? null;
   }
 
-  async recent(limit = 30): Promise<DaySummary[]> {
+  async recent(limit = 30): Promise<StoredDay[]> {
     return Object.values(this.#all())
       .sort((a, b) => b.date.localeCompare(a.date))
       .slice(0, limit);
@@ -48,8 +52,8 @@ export class WebDayStore implements Days {
     return raw ? (JSON.parse(raw) as SyncLog) : null;
   }
 
-  #all(): Record<string, DaySummary> {
+  #all(): Record<string, StoredDay> {
     const raw = this.kv.getItem(DAYS);
-    return raw ? (JSON.parse(raw) as Record<string, DaySummary>) : {};
+    return raw ? (JSON.parse(raw) as Record<string, StoredDay>) : {};
   }
 }

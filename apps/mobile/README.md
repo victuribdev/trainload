@@ -10,7 +10,7 @@ It only reads. A sync sends these requests to `ff02` and joins the `ff03` notifi
 Then `watchDay` from `@trainload/ble-watch` turns them into a `DaySummary`, saved one per day.
 A command that gets no answer, or an answer that can't be decoded, is skipped. The day keeps the value from an earlier sync.
 
-The "Today" screen shows steps, sleep, heart rate (min, average, max) and battery, with a Sync button.
+The home screen has three rings: sleep as a share of 8 h, steps as a share of 8,000, and the average heart rate with its low–high arc. Under them come a short summary of the day, a heart rate tile, a watch tile (battery, last sync), the watch workouts and charts of heart rate per half hour and steps per hour. The date pill steps through the stored days. Sleep and Activity open a page each with a big ring and one row per number; "hours vs. needed" has three bands (under 70%, 70–84%, 85% and up), and the arrows compare with the average of the earlier stored days. The goals are defaults. There is no recovery or strain score: they need continuous heart rate and HRV, and this watch sends one heart rate value per half hour.
 
 ## Layout
 
@@ -18,6 +18,7 @@ The "Today" screen shows steps, sleep, heart rate (min, average, max) and batter
 - `src/watch/ble.web.ts`: `WatchLink` on Web Bluetooth (web build).
 - `src/watch/ble.ts`: `WatchLink` on `react-native-ble-manager` (native build).
 - `src/watch/match.ts`: on native, finds the watch by its advertising (service data `01ff` with "K22", or manufacturer `0xBCBC`), never by address.
+- `src/ui/`: `today.ts` turns a stored day into what the screens show (tested), `charts.tsx` draws the rings and bars and `icons.tsx` the icons, both with `react-native-svg`. Numbers use Barlow Condensed (SIL Open Font License).
 - `src/store/`: `web.ts` keeps the days in localStorage, `days.ts` in SQLite (`expo-sqlite` on the phone, `node:sqlite` in tests). Metro picks `open.web.ts` or `open.ts`.
 
 ## On the iPhone, free: web + Bluefy

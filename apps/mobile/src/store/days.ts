@@ -23,6 +23,16 @@ CREATE TABLE IF NOT EXISTS syncs (
   missing TEXT NOT NULL
 );`;
 
+/** The raw series behind the day, for the charts. Old rows don't have it. */
+export interface DayDetail {
+  /** Steps per hour, 24 values from 00:00. */
+  readonly stepsByHour?: readonly number[];
+  /** Heart rate per half hour, 48 values from 00:00, null if not measured. */
+  readonly heartRate?: readonly (number | null)[];
+}
+
+export type StoredDay = DaySummary & { readonly detail?: DayDetail };
+
 export interface SyncLog {
   readonly at: string;
   readonly date: string;
@@ -33,9 +43,9 @@ export interface SyncLog {
 /** What the app needs from a store: SQLite on the phone, browser storage on the web. */
 export interface Days {
   init(): Promise<void>;
-  save(day: DaySummary, log: SyncLog): Promise<DaySummary>;
-  get(date: string): Promise<DaySummary | null>;
-  recent(limit?: number): Promise<DaySummary[]>;
+  save(day: StoredDay, log: SyncLog): Promise<StoredDay>;
+  get(date: string): Promise<StoredDay | null>;
+  recent(limit?: number): Promise<StoredDay[]>;
   lastSync(): Promise<SyncLog | null>;
 }
 
@@ -58,7 +68,7 @@ export class DayStore implements Days {
    * Saves a sync of `day`. What the new reading lacks (a command that timed
    * out, say) keeps the value from an earlier sync of the same day.
    */
-  async save(day: DaySummary, log: SyncLog): Promise<DaySummary> {
+  async save(day: StoredDay, log: SyncLog): Promise<StoredDay> {
     const merged = keepEarlier(day, await this.get(day.date));
     await this.db.runAsync(
       `INSERT INTO days (date, summary, synced_at) VALUES (?, ?, ?)
@@ -72,21 +82,21 @@ export class DayStore implements Days {
     return merged;
   }
 
-  async get(date: string): Promise<DaySummary | null> {
+  async get(date: string): Promise<StoredDay | null> {
     const row = await this.db.getFirstAsync<{ summary: string }>(
       "SELECT summary FROM days WHERE date = ?",
       [date],
     );
-    return row ? (JSON.parse(row.summary) as DaySummary) : null;
+    return row ? (JSON.parse(row.summary) as StoredDay) : null;
   }
 
   /** Most recent first. */
-  async recent(limit = 30): Promise<DaySummary[]> {
+  async recent(limit = 30): Promise<StoredDay[]> {
     const rows = await this.db.getAllAsync<{ summary: string }>(
       "SELECT summary FROM days ORDER BY date DESC LIMIT ?",
       [limit],
     );
-    return rows.map((r) => JSON.parse(r.summary) as DaySummary);
+    return rows.map((r) => JSON.parse(r.summary) as StoredDay);
   }
 
   async lastSync(): Promise<SyncLog | null> {
@@ -108,10 +118,12 @@ export class DayStore implements Days {
 
 /** A later sync of the same day keeps what it did not read. */
 export function keepEarlier(
-  next: DaySummary,
-  prev: DaySummary | null,
-): DaySummary {
+  next: StoredDay,
+  prev: StoredDay | null,
+): StoredDay {
   if (!prev) return next;
+  const stepsByHour = next.detail?.stepsByHour ?? prev.detail?.stepsByHour;
+  const heartRate = next.detail?.heartRate ?? prev.detail?.heartRate;
   return {
     date: next.date,
     steps: next.steps ?? prev.steps,
@@ -120,5 +132,13 @@ export function keepEarlier(
     heartRate: next.heartRate ?? prev.heartRate,
     sleep: next.sleep ?? prev.sleep,
     workouts: next.workouts.length > 0 ? next.workouts : prev.workouts,
+    ...(stepsByHour || heartRate
+      ? {
+          detail: {
+            ...(stepsByHour ? { stepsByHour } : {}),
+            ...(heartRate ? { heartRate } : {}),
+          },
+        }
+      : {}),
   };
 }

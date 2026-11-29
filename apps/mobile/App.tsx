@@ -1,35 +1,80 @@
-import type { DaySummary } from "@trainload/core";
+import { BarlowCondensed_600SemiBold } from "@expo-google-fonts/barlow-condensed/600SemiBold";
+import { BarlowCondensed_700Bold } from "@expo-google-fonts/barlow-condensed/700Bold";
+import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   Pressable,
   SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
-import type { Days, SyncLog } from "./src/store/days.ts";
+import type { Days, StoredDay, SyncLog } from "./src/store/days.ts";
 import { openDays } from "./src/store/open";
+import {
+  Backdrop,
+  BandBar,
+  Bars,
+  bandColor,
+  Dial,
+  GlowCard,
+  Split,
+} from "./src/ui/charts.tsx";
+import {
+  Band,
+  Bolt,
+  Chevron,
+  Dumbbell,
+  Heart,
+  Home,
+  Moon,
+  Sync,
+  Walk,
+} from "./src/ui/icons.tsx";
+import { colors, fonts } from "./src/ui/theme.ts";
+import { duration, type Row, todayView } from "./src/ui/today.ts";
 import { connectWatch } from "./src/watch/ble";
 import { localDay, syncToday } from "./src/watch/sync.ts";
 
+type Screen = "today" | "sleep" | "activity";
+type View_ = ReturnType<typeof todayView>;
+
 export default function App() {
+  const [fontsLoaded] = useFonts({
+    BarlowCondensed_600SemiBold,
+    BarlowCondensed_700Bold,
+  });
   const store = useRef<Days | null>(null);
-  const [day, setDay] = useState<DaySummary | null>(null);
+  const [days, setDays] = useState<StoredDay[]>([]);
+  const [date, setDate] = useState(localDay().date);
   const [last, setLast] = useState<SyncLog | null>(null);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
+  const [screen, setScreen] = useState<Screen>("today");
+  const { width } = useWindowDimensions();
+
+  const reload = useCallback(async (s: Days) => {
+    setDays(await s.recent(60));
+    setLast(await s.lastSync());
+  }, []);
 
   useEffect(() => {
     (async () => {
       const s = await openDays();
       await s.init();
       store.current = s;
-      setDay(await s.get(localDay().date));
-      setLast(await s.lastSync());
+      await reload(s);
     })().catch((e: unknown) => setStatus(String(e)));
-  }, []);
+  }, [reload]);
 
   const sync = useCallback(async () => {
     const s = store.current;
@@ -42,14 +87,14 @@ export default function App() {
       setStatus("Reading…");
       const today = localDay();
       const r = await syncToday(watch.link, today);
-      const log: SyncLog = {
+      await s.save(r.day, {
         at: new Date().toISOString(),
         date: today.date,
         batteryPercent: r.batteryPercent,
         missing: [...r.missing, ...r.unreadable],
-      };
-      setDay(await s.save(r.day, log));
-      setLast(log);
+      });
+      await reload(s);
+      setDate(today.date);
       setStatus(
         [
           r.missing.length ? `No answer for: ${r.missing.join(", ")}` : "",
@@ -66,91 +111,670 @@ export default function App() {
       await watch?.disconnect().catch(() => {});
       setBusy(false);
     }
-  }, [busy]);
+  }, [busy, reload]);
 
-  const hr = day?.heartRate;
-  const sleep = day?.sleep;
+  // Today first, then every stored day, newest first.
+  const today = localDay().date;
+  const dates = [today, ...days.map((d) => d.date).filter((d) => d !== today)];
+  const at = Math.max(0, dates.indexOf(date));
+  const day = days.find((d) => d.date === date) ?? null;
+  const v = todayView(day, days);
+  const inner = Math.min(width, 480) - 32;
 
-  return (
-    <SafeAreaView style={styles.screen}>
-      <StatusBar style="light" />
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title}>Today</Text>
-        <Text style={styles.muted}>
-          {last
-            ? `Synced ${new Date(last.at).toLocaleTimeString()}`
-            : "Not synced yet"}
-        </Text>
+  if (!fontsLoaded) {
+    return (
+      <View style={styles.screen}>
+        <Backdrop />
+      </View>
+    );
+  }
 
-        <Card label="Steps" value={day?.steps ? fmt(day.steps.value) : "–"} />
-        <Card
-          label="Sleep"
-          value={sleep ? hours(sleep.asleepMinutes) : "–"}
-          detail={
-            sleep
-              ? `deep ${hours(sleep.stages.deep ?? 0)} · awake ${hours(sleep.stages.awake ?? 0)}`
-              : undefined
-          }
-        />
-        <Card
-          label="Heart rate"
-          value={hr ? `${hr.average}` : "–"}
-          detail={hr ? `min ${hr.min} · max ${hr.max} bpm` : undefined}
-        />
-        <Card
-          label="Battery"
-          value={last?.batteryPercent != null ? `${last.batteryPercent}%` : "–"}
-        />
-
-        <Pressable
-          onPress={sync}
-          disabled={busy}
-          style={({ pressed }) => [
-            styles.button,
-            (pressed || busy) && styles.buttonDown,
-          ]}
-        >
-          <Text style={styles.buttonText}>{busy ? "Syncing…" : "Sync"}</Text>
-        </Pressable>
-        {status ? <Text style={styles.muted}>{status}</Text> : null}
-      </ScrollView>
-    </SafeAreaView>
+  const pill = (
+    <DatePill
+      label={dayLabel(date, today)}
+      older={
+        at < dates.length - 1 ? () => setDate(dates[at + 1] ?? date) : null
+      }
+      newer={at > 0 ? () => setDate(dates[at - 1] ?? date) : null}
+    />
   );
-}
 
-function Card(props: {
-  label: string;
-  value: string;
-  detail?: string | undefined;
-}) {
   return (
-    <View style={styles.card}>
-      <Text style={styles.label}>{props.label}</Text>
-      <Text style={styles.value}>{props.value}</Text>
-      {props.detail ? <Text style={styles.muted}>{props.detail}</Text> : null}
+    <View style={styles.screen}>
+      <Backdrop />
+      <SafeAreaView style={styles.flex}>
+        <StatusBar style="light" />
+        <ScrollView contentContainerStyle={styles.content}>
+          {screen === "today" ? (
+            <TodayScreen
+              v={v}
+              inner={inner}
+              pill={pill}
+              last={last}
+              open={setScreen}
+            />
+          ) : (
+            <Detail
+              screen={screen}
+              v={v}
+              inner={inner}
+              pill={pill}
+              back={() => setScreen("today")}
+            />
+          )}
+          {status ? <Text style={styles.status}>{status}</Text> : null}
+        </ScrollView>
+        <TabBar screen={screen} open={setScreen} sync={sync} busy={busy} />
+      </SafeAreaView>
     </View>
   );
 }
 
-const fmt = (n: number) => n.toLocaleString();
-const hours = (min: number) =>
-  `${Math.floor(min / 60)}h${String(min % 60).padStart(2, "0")}`;
+function TodayScreen(props: {
+  v: View_;
+  inner: number;
+  pill: ReactNode;
+  last: SyncLog | null;
+  open: (s: Screen) => void;
+}) {
+  const { v, last } = props;
+  const size = Math.min(124, Math.floor((props.inner - 24) / 3));
+  return (
+    <>
+      <View style={styles.topBar}>
+        <Text style={styles.wordmark}>TRAINLOAD</Text>
+        {props.pill}
+        <View style={styles.battery}>
+          <Bolt color={colors.text} size={12} />
+          <Text style={styles.batteryText}>
+            {last?.batteryPercent != null ? `${last.batteryPercent}%` : "–"}
+          </Text>
+          <Band color={colors.muted} size={15} />
+        </View>
+      </View>
+
+      <View style={styles.dials}>
+        <DialButton
+          label="SLEEP"
+          onPress={() => props.open("sleep")}
+          dial={<Dial view={v.sleep} color={colors.sleep} size={size} />}
+        />
+        <DialButton
+          label="STEPS"
+          onPress={() => props.open("activity")}
+          dial={<Dial view={v.steps} color={colors.steps} size={size} />}
+        />
+        <DialButton
+          label="HEART RATE"
+          onPress={() => props.open("activity")}
+          dial={<Dial view={v.heart} color={colors.heart} size={size} />}
+        />
+      </View>
+
+      <GlowCard>
+        <Text style={styles.glowTitle}>Your day</Text>
+        {v.insight.map((line) => (
+          <Text key={line} style={styles.body}>
+            {line}
+          </Text>
+        ))}
+        <Text style={styles.note}>
+          Goals are 8 h and 8,000 steps. No recovery or strain score: this watch
+          sends one heart rate per half hour and no HRV.
+        </Text>
+      </GlowCard>
+
+      <View style={styles.tiles}>
+        <Pressable style={styles.tile} onPress={() => props.open("activity")}>
+          <TileHead label="HEART RATE" />
+          <Text style={[styles.tileValue, { color: colors.heart }]}>
+            {v.heartRange ?? "–"}
+          </Text>
+          <Text style={styles.tileSub}>BPM, LOW–HIGH</Text>
+        </Pressable>
+        <View style={styles.tile}>
+          <TileHead label="WATCH" chevron={false} />
+          <Text style={styles.tileValue}>
+            {last?.batteryPercent != null ? `${last.batteryPercent}%` : "–"}
+          </Text>
+          <Text style={styles.tileSub}>
+            {last ? `SYNCED ${syncedAt(last.at)}` : "NOT SYNCED YET"}
+          </Text>
+        </View>
+      </View>
+
+      <View style={styles.myDay}>
+        <Text style={styles.h1}>My Day</Text>
+      </View>
+
+      <Activities v={v} />
+
+      <Card title="HEART RATE" sub="Every half hour">
+        {v.heartByHalfHour?.some((x) => x !== null) ? (
+          <Bars
+            values={v.heartByHalfHour}
+            color={colors.heart}
+            ticks={["00", "06", "12", "18", "24"]}
+          />
+        ) : (
+          <Empty text="No readings yet. The watch saves one value per half hour when automatic heart rate is on." />
+        )}
+      </Card>
+
+      <Card title="STEPS" sub="Every hour">
+        {v.stepsByHour?.some((x) => x > 0) ? (
+          <Bars
+            values={v.stepsByHour}
+            color={colors.steps}
+            ticks={["00", "06", "12", "18", "24"]}
+          />
+        ) : (
+          <Empty text="No steps yet." />
+        )}
+      </Card>
+    </>
+  );
+}
+
+function Detail(props: {
+  screen: "sleep" | "activity";
+  v: View_;
+  inner: number;
+  pill: ReactNode;
+  back: () => void;
+}) {
+  const { v } = props;
+  const sleep = props.screen === "sleep";
+  const rows = sleep ? v.sleepRows : v.activityRows;
+  const size = Math.min(230, props.inner * 0.62);
+  const deltaDays = rows.find((r) => r.delta)?.delta?.days;
+  return (
+    <>
+      <View style={styles.topBar}>
+        <Pressable onPress={props.back} style={styles.back} hitSlop={12}>
+          <Chevron color={colors.text} size={14} left />
+          <Text style={styles.backText}>HOME</Text>
+        </Pressable>
+        {props.pill}
+        <View style={styles.backSpacer} />
+      </View>
+
+      <View style={styles.hero}>
+        <Dial
+          view={sleep ? v.sleep : v.steps}
+          color={sleep ? colors.sleep : colors.steps}
+          size={size}
+          stroke={Math.round(size * 0.075)}
+        >
+          <Text style={styles.heroKicker}>TRAINLOAD</Text>
+        </Dial>
+        <Text style={styles.heroLabel}>
+          {sleep ? "HOURS VS. NEEDED" : "STEPS VS. GOAL"}
+        </Text>
+      </View>
+
+      <View style={styles.rows}>
+        {rows.length ? (
+          rows.map((r) => <MetricRow key={r.label} row={r} />)
+        ) : (
+          <Empty
+            text={
+              sleep ? "No sleep recorded for last night." : "No activity yet."
+            }
+          />
+        )}
+        {rows.some((r) => r.band) ? (
+          <View style={styles.legend}>
+            {(["poor", "sufficient", "optimal"] as const).map((b) => (
+              <Text key={b} style={styles.legendText}>
+                <Text style={{ color: bandColor(b) }}>● </Text>
+                {b[0]?.toUpperCase() + b.slice(1)}
+              </Text>
+            ))}
+          </View>
+        ) : null}
+        {deltaDays ? (
+          <Text style={styles.legendText}>
+            ▲▼ vs. average of {deltaDays} earlier{" "}
+            {deltaDays === 1 ? "day" : "days"}
+          </Text>
+        ) : null}
+      </View>
+
+      {sleep ? (
+        <Card title="SLEEP STAGES" sub={v.sleepNight?.time ?? ""}>
+          {v.sleepNight ? (
+            <View style={styles.gap}>
+              <Split
+                parts={v.sleepNight.stages.map((s) => ({
+                  ...s,
+                  color: stageColor(s.label),
+                }))}
+              />
+              <View style={styles.legend}>
+                {v.sleepNight.stages.map((s) => (
+                  <Text key={s.label} style={styles.legendText}>
+                    <Text style={{ color: stageColor(s.label) }}>● </Text>
+                    {s.label} {duration(s.minutes)}
+                  </Text>
+                ))}
+              </View>
+            </View>
+          ) : (
+            <Empty text="No sleep recorded for last night." />
+          )}
+        </Card>
+      ) : (
+        <>
+          <Activities v={v} />
+          <Card title="STEPS" sub="Every hour">
+            {v.stepsByHour?.some((x) => x > 0) ? (
+              <Bars
+                values={v.stepsByHour}
+                color={colors.steps}
+                ticks={["00", "06", "12", "18", "24"]}
+              />
+            ) : (
+              <Empty text="No steps yet." />
+            )}
+          </Card>
+        </>
+      )}
+
+      <GlowCard>
+        <Text style={styles.glowTitle}>{sleep ? "Last night" : "Today"}</Text>
+        {v.insight
+          .filter((l) => (sleep ? l.includes("slept") : !l.includes("slept")))
+          .map((line) => (
+            <Text key={line} style={styles.body}>
+              {line}
+            </Text>
+          ))}
+      </GlowCard>
+    </>
+  );
+}
+
+function Activities({ v }: { v: View_ }) {
+  return (
+    <View style={styles.card}>
+      <Text style={styles.cardTitle}>ACTIVITIES</Text>
+      {v.workouts.length ? (
+        v.workouts.map((w) => (
+          <View key={w.time} style={styles.activity}>
+            <View style={styles.activityBadge}>
+              <Text style={styles.activityBadgeText}>{w.duration}</Text>
+            </View>
+            <View style={styles.flex}>
+              <Text style={styles.activityTitle}>{w.title.toUpperCase()}</Text>
+              <Text style={styles.activitySub}>
+                {w.time}
+                {w.kcal ? `  ·  ${w.kcal}` : ""}
+              </Text>
+            </View>
+            <Dumbbell color={colors.workout} />
+          </View>
+        ))
+      ) : (
+        <Empty text="No workouts on the watch for this day." />
+      )}
+    </View>
+  );
+}
+
+function DialButton(props: {
+  label: string;
+  dial: ReactNode;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable style={styles.dialButton} onPress={props.onPress}>
+      {props.dial}
+      <View style={styles.dialLabel}>
+        <Text style={styles.dialLabelText}>{props.label}</Text>
+        <Chevron color={colors.text} size={10} />
+      </View>
+    </Pressable>
+  );
+}
+
+function DatePill(props: {
+  label: string;
+  older: (() => void) | null;
+  newer: (() => void) | null;
+}) {
+  return (
+    <View style={styles.datePill}>
+      <Pressable
+        onPress={props.older ?? undefined}
+        disabled={!props.older}
+        hitSlop={10}
+      >
+        <Chevron
+          color={props.older ? colors.text : colors.faint}
+          size={12}
+          left
+        />
+      </Pressable>
+      <Text style={styles.datePillText}>{props.label}</Text>
+      <Pressable
+        onPress={props.newer ?? undefined}
+        disabled={!props.newer}
+        hitSlop={10}
+      >
+        <Chevron color={props.newer ? colors.text : colors.faint} size={12} />
+      </Pressable>
+    </View>
+  );
+}
+
+function MetricRow({ row }: { row: Row }) {
+  const icon = rowIcon(row.label);
+  return (
+    <View style={styles.metric}>
+      <View style={styles.metricIcon}>{icon}</View>
+      <Text style={styles.metricLabel}>{row.label.toUpperCase()}</Text>
+      <View style={styles.metricRight}>
+        {row.band ? <BandBar band={row.band} /> : null}
+        {row.delta ? (
+          <Text style={styles.delta}>
+            <Text style={{ color: colors.text }}>
+              {row.delta.up ? "▲" : "▼"}
+            </Text>{" "}
+            {row.delta.text}
+          </Text>
+        ) : null}
+        <Text style={styles.metricValue}>{row.value}</Text>
+      </View>
+    </View>
+  );
+}
+
+function TabBar(props: {
+  screen: Screen;
+  open: (s: Screen) => void;
+  sync: () => void;
+  busy: boolean;
+}) {
+  const tab = (s: Screen, icon: (c: string) => ReactNode) => {
+    const c = props.screen === s ? colors.text : colors.faint;
+    return (
+      <Pressable key={s} style={styles.tab} onPress={() => props.open(s)}>
+        {icon(c)}
+      </Pressable>
+    );
+  };
+  return (
+    <View style={styles.tabWrap} pointerEvents="box-none">
+      <View style={styles.tabBar}>
+        {tab("today", (c) => (
+          <Home color={c} />
+        ))}
+        {tab("sleep", (c) => (
+          <Moon color={c} size={22} />
+        ))}
+        {tab("activity", (c) => (
+          <Walk color={c} size={22} />
+        ))}
+      </View>
+      <Pressable
+        onPress={props.sync}
+        disabled={props.busy}
+        accessibilityLabel="Sync watch"
+        style={({ pressed }) => [
+          styles.syncButton,
+          (pressed || props.busy) && styles.down,
+        ]}
+      >
+        <Sync color={colors.bgBottom} />
+      </Pressable>
+    </View>
+  );
+}
+
+function Card(props: { title: string; sub?: string; children: ReactNode }) {
+  return (
+    <View style={styles.card}>
+      <View style={styles.cardHead}>
+        <Text style={styles.cardTitle}>{props.title}</Text>
+        {props.sub ? <Text style={styles.cardSub}>{props.sub}</Text> : null}
+      </View>
+      {props.children}
+    </View>
+  );
+}
+
+function TileHead(props: { label: string; chevron?: boolean }) {
+  return (
+    <View style={styles.dialLabel}>
+      <Text style={styles.cardTitle}>{props.label}</Text>
+      {props.chevron === false ? null : (
+        <Chevron color={colors.text} size={10} />
+      )}
+    </View>
+  );
+}
+
+function Empty(props: { text: string }) {
+  return <Text style={styles.empty}>{props.text}</Text>;
+}
+
+function rowIcon(label: string): ReactNode {
+  const c = colors.muted;
+  if (/sleep|asleep|bed|awake|needed/i.test(label)) return <Moon color={c} />;
+  if (/heart|lowest/i.test(label)) return <Heart color={c} />;
+  if (/energy/i.test(label)) return <Bolt color={c} size={16} />;
+  return <Walk color={c} />;
+}
+
+function dayLabel(date: string, today: string): string {
+  if (date === today) return "TODAY";
+  const d = new Date(`${date}T12:00:00`);
+  const weekday = d
+    .toLocaleDateString(undefined, { weekday: "short" })
+    .replace(".", "");
+  return `${weekday} ${d.getDate()}`.toUpperCase();
+}
+
+function syncedAt(iso: string): string {
+  return new Date(iso)
+    .toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
+    .toUpperCase();
+}
+
+function stageColor(label: string): string {
+  if (label === "Deep") return colors.deep;
+  if (label === "Light") return colors.light;
+  return colors.awake;
+}
+
+const label = {
+  color: colors.text,
+  fontFamily: fonts.semi,
+  letterSpacing: 1.2,
+} as const;
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#0b0d10" },
-  content: { padding: 16, gap: 12 },
-  title: { color: "#f2f4f7", fontSize: 32, fontWeight: "700" },
-  muted: { color: "#8a93a0", fontSize: 14 },
-  card: { backgroundColor: "#161a20", borderRadius: 14, padding: 16, gap: 4 },
-  label: { color: "#8a93a0", fontSize: 13, textTransform: "uppercase" },
-  value: { color: "#f2f4f7", fontSize: 34, fontWeight: "600" },
-  button: {
-    backgroundColor: "#2f7cf6",
-    borderRadius: 14,
-    paddingVertical: 16,
-    alignItems: "center",
-    marginTop: 8,
+  screen: { flex: 1, backgroundColor: colors.bgBottom },
+  flex: { flex: 1 },
+  content: {
+    padding: 16,
+    paddingBottom: 120,
+    gap: 14,
+    maxWidth: 480,
+    width: "100%",
+    alignSelf: "center",
   },
-  buttonDown: { opacity: 0.6 },
-  buttonText: { color: "#fff", fontSize: 17, fontWeight: "600" },
+  topBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    height: 40,
+  },
+  wordmark: {
+    ...label,
+    fontFamily: fonts.bold,
+    fontSize: 14,
+    letterSpacing: 2.5,
+    width: 92,
+  },
+  datePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    backgroundColor: "rgba(255,255,255,0.08)",
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+  },
+  datePillText: { ...label, fontSize: 15, minWidth: 54, textAlign: "center" },
+  battery: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: 4,
+    width: 92,
+  },
+  batteryText: { ...label, fontSize: 15 },
+  dials: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 10,
+  },
+  dialButton: { alignItems: "center", gap: 10, flex: 1 },
+  dialLabel: { flexDirection: "row", alignItems: "center", gap: 4 },
+  dialLabelText: { ...label, fontSize: 14 },
+  glowTitle: {
+    ...label,
+    fontFamily: fonts.bold,
+    fontSize: 20,
+    letterSpacing: 0.3,
+  },
+  body: { color: colors.text, fontSize: 15, lineHeight: 21 },
+  note: { color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: 4 },
+  tiles: { flexDirection: "row", gap: 10 },
+  tile: {
+    flex: 1,
+    backgroundColor: colors.card,
+    borderRadius: 12,
+    padding: 14,
+    gap: 4,
+  },
+  tileValue: { color: colors.text, fontFamily: fonts.bold, fontSize: 30 },
+  tileSub: {
+    color: colors.muted,
+    fontFamily: fonts.semi,
+    fontSize: 12,
+    letterSpacing: 1,
+  },
+  myDay: { marginTop: 8 },
+  h1: { color: colors.text, fontFamily: fonts.bold, fontSize: 28 },
+  card: {
+    backgroundColor: colors.card,
+    borderRadius: 12,
+    padding: 16,
+    gap: 12,
+  },
+  cardHead: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "baseline",
+  },
+  cardTitle: { ...label, fontSize: 14 },
+  cardSub: { color: colors.muted, fontSize: 12 },
+  activity: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: colors.cardHi,
+    borderRadius: 10,
+    padding: 8,
+  },
+  activityBadge: {
+    backgroundColor: colors.workout,
+    borderRadius: 8,
+    width: 54,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  activityBadgeText: {
+    color: colors.bgBottom,
+    fontFamily: fonts.bold,
+    fontSize: 17,
+  },
+  activityTitle: { ...label, fontSize: 16 },
+  activitySub: { color: colors.muted, fontSize: 13 },
+  gap: { gap: 12 },
+  legend: { flexDirection: "row", gap: 16, flexWrap: "wrap" },
+  legendText: { color: colors.muted, fontSize: 12 },
+  empty: { color: colors.muted, fontSize: 14, lineHeight: 20 },
+  status: { color: colors.awake, fontSize: 13, textAlign: "center" },
+  back: { flexDirection: "row", alignItems: "center", gap: 4, width: 92 },
+  backText: { ...label, fontSize: 14 },
+  backSpacer: { width: 92 },
+  hero: { alignItems: "center", gap: 12, marginVertical: 12 },
+  heroKicker: {
+    ...label,
+    fontFamily: fonts.bold,
+    fontSize: 11,
+    letterSpacing: 2.5,
+    color: colors.muted,
+  },
+  heroLabel: { ...label, fontSize: 16, letterSpacing: 1.8 },
+  rows: { gap: 4 },
+  metric: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "rgba(255,255,255,0.08)",
+  },
+  metricIcon: { width: 22, alignItems: "center" },
+  metricLabel: { ...label, fontSize: 14, flex: 1 },
+  metricRight: { flexDirection: "row", alignItems: "center", gap: 10 },
+  metricValue: {
+    color: colors.text,
+    fontFamily: fonts.bold,
+    fontSize: 20,
+    minWidth: 56,
+    textAlign: "right",
+  },
+  delta: { color: colors.muted, fontFamily: fonts.semi, fontSize: 13 },
+  tabWrap: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 20,
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 12,
+  },
+  tabBar: {
+    flexDirection: "row",
+    backgroundColor: "rgba(30,38,46,0.96)",
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    height: 58,
+    alignItems: "center",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.12)",
+  },
+  tab: {
+    width: 56,
+    height: 58,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  syncButton: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: colors.text,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  down: { opacity: 0.5 },
 });

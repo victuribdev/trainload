@@ -14,7 +14,7 @@ import {
   type WatchReading,
   watchDay,
 } from "@trainload/ble-watch";
-import type { DaySummary } from "@trainload/core";
+import type { StoredDay } from "../store/days.ts";
 
 /**
  * The NJJ channel as the sync sees it: write a request to ff02, get the
@@ -47,7 +47,8 @@ export interface SyncOptions {
 }
 
 export interface SyncResult {
-  readonly day: DaySummary;
+  /** The day with the raw series it came from. */
+  readonly day: StoredDay;
   readonly batteryPercent: number | null;
   /** Latest heart rate from 0x69, null if not measured or not answered. */
   readonly lastHeartRate: number | null;
@@ -61,7 +62,7 @@ export async function syncToday(
   link: WatchLink,
   { date, utcOffsetMinutes, timeoutMs = 5000 }: SyncOptions,
 ): Promise<SyncResult> {
-  const assembler = new FrameAssembler();
+  let assembler = new FrameAssembler();
   const frames: Frame[] = [];
   let waiting: { cmd: number; done: () => void } | null = null;
 
@@ -87,6 +88,8 @@ export async function syncToday(
           },
         };
       });
+      // Fresh per request: a tail lost from the last answer can't spoil this one.
+      assembler = new FrameAssembler();
       await link.write(readRequest(command, 0));
       if (!(await answered)) missing.push(command);
       waiting = null;
@@ -123,8 +126,14 @@ export async function syncToday(
     ...(workout !== undefined ? { workout } : {}),
   };
 
+  const detail = {
+    ...(stepsByHour ? { stepsByHour: stepsByHour.map((h) => h.steps) } : {}),
+    ...(heartRate ? { heartRate } : {}),
+  };
+  const day = watchDay(reading, { utcOffsetMinutes });
+
   return {
-    day: watchDay(reading, { utcOffsetMinutes }),
+    day: stepsByHour || heartRate ? { ...day, detail } : day,
     batteryPercent: battery?.percent ?? null,
     lastHeartRate: snapshot?.heartRate ?? null,
     missing,
