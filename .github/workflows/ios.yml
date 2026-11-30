@@ -38,7 +38,6 @@ jobs:
       - name: Build without signing
         working-directory: apps/mobile/ios
         run: |
-          set -o pipefail
           xcodebuild \
             -workspace trainload.xcworkspace \
             -scheme trainload \
@@ -47,7 +46,11 @@ jobs:
             -destination generic/platform=iOS \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            build | tail -200
+            build > build.log 2>&1 || {
+              grep -n -E "error|FAILED|failed" build.log | cut -c1-400 | head -80
+              grep -n -A80 "Build ExpoModulesJSI" build.log | cut -c1-400 | head -200
+              exit 1
+            }
       - name: Pack the .ipa
         working-directory: apps/mobile/ios
         run: |
@@ -55,6 +58,12 @@ jobs:
           cp -R build/Build/Products/Release-iphoneos/trainload.app Payload/
           zip -qry trainload.ipa Payload
           ls -lh trainload.ipa
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: apps/mobile/ios/build.log
+          retention-days: 3
       - uses: actions/upload-artifact@v4
         with:
           name: trainload-ipa
