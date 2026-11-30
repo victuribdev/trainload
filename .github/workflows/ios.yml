@@ -1,0 +1,62 @@
+name: iPhone app
+
+# Builds apps/mobile for the iPhone as an unsigned .ipa, to sideload with
+# Sideloadly or AltStore and a free Apple ID (re-sign every 7 days).
+# Run it by hand from the Actions tab; the .ipa is the run's artifact.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ios-build]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Newest Xcode on the runner
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          xcodebuild -version
+      - run: pnpm install --frozen-lockfile
+      - name: Native project
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform ios --clean
+      - name: Build without signing
+        working-directory: apps/mobile/ios
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -workspace trainload.xcworkspace \
+            -scheme trainload \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination generic/platform=iOS \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tail -200
+      - name: Pack the .ipa
+        working-directory: apps/mobile/ios
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/trainload.app Payload/
+          zip -qry trainload.ipa Payload
+          ls -lh trainload.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trainload-ipa
+          path: apps/mobile/ios/trainload.ipa
+          retention-days: 14
