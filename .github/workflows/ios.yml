@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   ipa:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
@@ -29,6 +29,7 @@ jobs:
           cache: pnpm
       - name: Newest Xcode on the runner
         run: |
+          ls -d /Applications/Xcode_*.app
           sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
           xcodebuild -version
       - run: pnpm install --frozen-lockfile
