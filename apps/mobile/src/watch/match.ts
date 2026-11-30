@@ -36,3 +36,16 @@ function contains(hay: readonly number[], needle: readonly number[]): boolean {
   }
   return false;
 }
+
+/**
+ * What to say when a scan ends without the watch. A watch held by iOS or
+ * MActivePro stops advertising, so the count tells "not advertising" (other
+ * devices seen) from "Bluetooth sees nothing".
+ */
+export function notFoundMessage(seen: number): string {
+  const what =
+    seen === 0
+      ? "Bluetooth found no devices at all."
+      : `Saw ${seen} Bluetooth device${seen === 1 ? "" : "s"}, none was the watch.`;
+  return `Watch not found. ${what} If Settings › Bluetooth shows Watch 9 as connected, tap (i) › Forget This Device, close MActivePro and sync again.`;
+}

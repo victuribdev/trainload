@@ -10,7 +10,7 @@ import {
 import { describe, expect, it } from "vitest";
 import { DayStore, type Days, type SqlDb } from "./store/days.ts";
 import { WebDayStore } from "./store/web.ts";
-import { isK22 } from "./watch/match.ts";
+import { isK22, notFoundMessage } from "./watch/match.ts";
 import { localDay, step, syncToday, type WatchLink } from "./watch/sync.ts";
 
 // Every frame here is made up in the test. None comes from a real watch.
@@ -274,5 +274,14 @@ describe("localDay", () => {
         .toISOString()
         .slice(0, 10),
     );
+  });
+});
+
+describe("notFoundMessage", () => {
+  it("says how many devices were seen and what to do", () => {
+    expect(notFoundMessage(11)).toMatch(/Saw 11 Bluetooth devices, none/);
+    expect(notFoundMessage(1)).toMatch(/Saw 1 Bluetooth device,/);
+    expect(notFoundMessage(0)).toMatch(/no devices at all/);
+    expect(notFoundMessage(3)).toMatch(/Forget This Device/);
   });
 });

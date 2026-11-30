@@ -15,6 +15,7 @@
 - `apps/mobile`: workout page with heart rate per minute, average, highest and lowest, distance, steps and energy. Blood oxygen tile, distance today, and the last heart rate instead of "now".
 - `apps/mobile`: each day keeps the watch's raw answers and is built again from them on start, so a better decoder fixes old days. The watch seems to hand a workout over once (confirmar): an empty answer no longer hides it, and two workouts on a day are both kept. Import reads the text from Send data back in.
 - `apps/mobile`: GitHub Actions builds the iPhone app as an unsigned .ipa (run by hand), to sideload with SideStore or Sideloadly and a free Apple ID. The `/trainload` prefix now applies to the web build only.
+- `apps/mobile` (iPhone): remembers the watch's iOS id on the phone and connects by it first, since a watch held by iOS stops advertising. When the scan finds nothing, the message says how many devices it saw and to forget Watch 9 in Settings.
 
 ## 0.1.0
 
