@@ -6,8 +6,6 @@ name: iPhone app
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ios-build]
 
 permissions:
   contents: read
@@ -27,6 +25,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      # Xcode 26.3 rejects expo-modules-jsi (a Swift concurrency error); 26.6 builds it.
       - name: Newest Xcode on the runner
         run: |
           ls -d /Applications/Xcode_*.app
